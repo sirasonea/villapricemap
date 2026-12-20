@@ -1,24 +1,25 @@
 "use client";
 
-import { useQueries, type UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import Script from "next/script";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BuildingPanel from "@/components/BuildingPanel";
 import PriceToggle from "@/components/PriceToggle";
 import { usePriceMode, type PriceMode } from "@/hooks/usePriceMode";
-import type { BuildingMarker } from "@/lib/data/types";
+import type { BuildingMarker, RegionBubble } from "@/lib/data/types";
 import { formatPpp, formatPrice } from "@/lib/format";
 import { tilesForBounds, type Bounds } from "@/lib/geo";
+import { MARKER_MAX_LEVEL, REGION_LABEL, ZOOM_INTO, regionLevelFor, tierOf, type Tier } from "@/lib/mapLevels";
 
 const KAKAO_KEY = process.env.NEXT_PUBLIC_KAKAO_MAP_KEY;
 // 데이터가 적재된 서울 마포구(망원·합정) 근처에서 시작
 const DEFAULT_CENTER = { lat: 37.5555, lng: 126.9105 };
 const DEFAULT_LEVEL = 3;
-/** 카카오맵 레벨 1~4: 개별 건물 마커 (PRD 3.2). 5 이상은 동/구/시 집계(M3). */
-const MARKER_MAX_LEVEL = 4;
 const MAX_MARKERS = 300;
 const MARKER_H = 24; // px, marker height incl. gap
 const MARKER_GAP = 4;
+const BUBBLE_W = 96; // px, approximate region bubble size incl. gap
+const BUBBLE_H = 58;
 
 interface View {
   level: number;
@@ -65,10 +66,37 @@ function renderMarker(el: HTMLButtonElement, b: BuildingMarker, mode: PriceMode,
   );
 }
 
+const TIER_STYLE: Record<Tier, string> = {
+  low: "border-sky-600 bg-sky-500",
+  mid: "border-emerald-700 bg-emerald-600",
+  high: "border-rose-700 bg-rose-500",
+};
+
+/** Fill a region bubble: name, average 평당가 and trade count. */
+function renderBubble(el: HTMLButtonElement, r: RegionBubble, tier: Tier) {
+  el.className = `flex -translate-y-1/2 flex-col items-center rounded-2xl border-2 px-3 py-1.5 leading-tight text-white shadow-lg transition-transform hover:scale-105 ${TIER_STYLE[tier]}`;
+  el.replaceChildren();
+  const name = document.createElement("span");
+  name.className = "text-[11px] font-medium opacity-90";
+  name.textContent = r.name;
+  const price = document.createElement("span");
+  price.className = "text-sm font-bold";
+  price.textContent = r.avgPricePerPyeong != null ? `${formatPpp(r.avgPricePerPyeong)}/평` : "-";
+  const count = document.createElement("span");
+  count.className = "text-[10px] opacity-80";
+  count.textContent = `${r.count.toLocaleString("ko-KR")}건`;
+  el.append(name, price, count);
+  el.setAttribute(
+    "aria-label",
+    `${r.name} 최근 1년 평균 평당 ${r.avgPricePerPyeong != null ? formatPpp(r.avgPricePerPyeong) : "없음"}, 거래 ${r.count}건`,
+  );
+}
+
 export default function MapView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
   const overlaysRef = useRef(new Map<string, { overlay: kakao.maps.CustomOverlay; el: HTMLButtonElement }>());
+  const bubblesRef = useRef(new Map<string, { overlay: kakao.maps.CustomOverlay; el: HTMLButtonElement }>());
   const [sdkError, setSdkError] = useState<string | null>(
     KAKAO_KEY ? null : "NEXT_PUBLIC_KAKAO_MAP_KEY 가 설정되지 않았습니다. SETUP.md 를 참고하세요.",
   );
@@ -77,6 +105,42 @@ export default function MapView() {
   const [mode, setMode] = usePriceMode();
 
   const showMarkers = view !== null && view.level <= MARKER_MAX_LEVEL;
+  const regionLevel = view ? regionLevelFor(view.level) : null;
+
+  const regionsQuery = useQuery({
+    queryKey: ["regions", regionLevel],
+    enabled: regionLevel !== null,
+    queryFn: async (): Promise<RegionBubble[]> => {
+      const res = await fetch(`/api/regions?level=${regionLevel}`);
+      if (!res.ok) throw new Error(`regions: ${res.status}`);
+      return (await res.json()).regions;
+    },
+  });
+
+  // Bubbles in view (with a margin so they don't pop at the edges), colored against their mean.
+  const { bubbles, hiddenBubbles } = useMemo(() => {
+    if (!view || !regionLevel || !regionsQuery.data) return { bubbles: [], hiddenBubbles: 0 };
+    const { swLat, swLng, neLat, neLng } = view.bounds;
+    const mLat = (neLat - swLat) * 0.1;
+    const mLng = (neLng - swLng) * 0.1;
+    const inView = regionsQuery.data.filter(
+      (r) => r.lat >= swLat - mLat && r.lat <= neLat + mLat && r.lng >= swLng - mLng && r.lng <= neLng + mLng,
+    );
+    const priced = inView.filter((r) => r.avgPricePerPyeong != null);
+    // Trade-weighted, so a 동 with a handful of trades doesn't shift the reference.
+    const weight = priced.reduce((a, r) => a + r.count, 0);
+    const mean = priced.reduce((a, r) => a + r.avgPricePerPyeong! * r.count, 0) / (weight || 1);
+    // Busiest regions first; skip a bubble that would cover one already placed.
+    const placed: { x: number; y: number }[] = [];
+    const out: { region: RegionBubble; tier: Tier }[] = [];
+    for (const r of [...inView].sort((a, b) => b.count - a.count)) {
+      const p = view.toPoint(r.lat, r.lng);
+      if (placed.some((q) => Math.abs(q.x - p.x) < BUBBLE_W && Math.abs(q.y - p.y) < BUBBLE_H)) continue;
+      placed.push(p);
+      out.push({ region: r, tier: r.avgPricePerPyeong != null ? tierOf(r.avgPricePerPyeong, mean) : "mid" });
+    }
+    return { bubbles: out, hiddenBubbles: inView.length - out.length };
+  }, [view, regionLevel, regionsQuery.data]);
   const tiles = useMemo(() => (view && showMarkers ? tilesForBounds(view.bounds) : []), [view, showMarkers]);
 
   const { buildings, loading, failed } = useQueries({
@@ -190,9 +254,53 @@ export default function MapView() {
     }
   }, [shown, mode, selected]);
 
+  // Sync region bubbles.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const overlays = bubblesRef.current;
+    const keep = new Set(bubbles.map((b) => b.region.code));
+    for (const [code, o] of overlays) {
+      if (!keep.has(code)) {
+        o.overlay.setMap(null);
+        overlays.delete(code);
+      }
+    }
+    for (const { region, tier } of bubbles) {
+      let o = overlays.get(region.code);
+      if (!o) {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          map.setCenter(new window.kakao.maps.LatLng(region.lat, region.lng));
+          map.setLevel(ZOOM_INTO[region.level], { animate: { duration: 300 } });
+        });
+        const overlay = new window.kakao.maps.CustomOverlay({
+          position: new window.kakao.maps.LatLng(region.lat, region.lng),
+          content: el,
+          yAnchor: 0.5,
+          clickable: true,
+        });
+        overlay.setMap(map);
+        o = { overlay, el };
+        overlays.set(region.code, o);
+      }
+      renderBubble(o.el, region, tier);
+    }
+  }, [bubbles]);
+
   const hint = !view
     ? null
-    : !showMarkers || tiles.length === 0
+    : regionLevel
+      ? regionsQuery.isError
+        ? "지역 데이터를 불러오지 못했습니다"
+        : regionsQuery.isSuccess && bubbles.length === 0
+          ? "이 지역에는 아직 데이터가 없습니다"
+          : hiddenBubbles > 0
+            ? `겹치는 지역 ${hiddenBubbles}곳은 확대하면 보입니다`
+            : null
+      : tiles.length === 0
       ? "지도를 더 확대하면 건물별 실거래가가 보입니다"
       : failed
           ? "일부 지역의 데이터를 불러오지 못했습니다"
@@ -223,7 +331,17 @@ export default function MapView() {
           <h1 className="text-sm font-bold text-zinc-900">빌라 실거래가</h1>
           <PriceToggle mode={mode} onChange={setMode} disabled={!showMarkers} />
         </div>
-        {loading && showMarkers && (
+        {regionLevel && (
+          <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs text-zinc-600 shadow">
+            <span className="font-medium text-zinc-800" title="색은 화면에 보이는 지역들의 거래량 가중 평균 대비 ±10% 기준">
+              {REGION_LABEL[regionLevel]}별 최근 1년 평균 평당가
+            </span>
+            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-sky-500" />낮음</span>
+            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-600" />보통</span>
+            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />높음</span>
+          </div>
+        )}
+        {((loading && showMarkers) || (regionLevel && regionsQuery.isPending)) && (
           <span className="rounded-full bg-white/95 px-3 py-1.5 text-xs text-zinc-500 shadow">불러오는 중…</span>
         )}
       </div>

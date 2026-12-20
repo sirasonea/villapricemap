@@ -461,13 +461,13 @@ Firestore 무료 플랜은 하루 읽기 5만 회입니다. 지도 화면을 고
 npm run dev-snapshot -- --sgg 11440
 ```
 
-data.go.kr 과 카카오 로컬 API로 마포구 60개월치를 받아 `data/dev/11440.json` 을 만듭니다 (Firestore 사용 안 함, git 제외 폴더). 그다음 `.env.local` 에 한 줄을 넣고 개발 서버를 다시 시작합니다.
+data.go.kr 과 카카오 로컬 API로 마포구 60개월치를 받아 건물·거래·지역·월별 통계를 `data/dev/11440.json` 에 저장합니다 (Firestore 사용 안 함, git 제외 폴더). 그다음 `.env.local` 에 한 줄을 넣고 개발 서버를 다시 시작합니다.
 
 ```
 DEV_DATA_FILE=data/dev/11440.json
 ```
 
-이 값이 있으면 `/api/tiles/*`, `/api/buildings/*` 가 Firestore 대신 이 파일을 읽습니다. 운영(production)에서는 무시되고, 줄을 지우면 다시 Firestore를 읽습니다.
+이 값이 있으면 `/api/tiles/*`, `/api/buildings/*`, `/api/regions` 가 Firestore 대신 이 파일을 읽습니다. 운영(production)에서는 무시되고, 줄을 지우면 다시 Firestore를 읽습니다.
 
 ---
 

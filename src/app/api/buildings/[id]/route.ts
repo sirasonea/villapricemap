@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { getBuildingDetail } from "@/lib/data/buildings";
+import { getBuildingDetail } from "@/lib/data/map";
 
 /** GET /api/buildings/{id} → building info and all its trades. */
 export async function GET(_req: NextRequest, ctx: RouteContext<"/api/buildings/[id]">) {

@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { getTileBuildings } from "@/lib/data/buildings";
+import { getTileBuildings } from "@/lib/data/map";
 import { TILE_RE } from "@/lib/geo";
 
 /** GET /api/tiles/{geohash6} → buildings (markers) in that tile. */

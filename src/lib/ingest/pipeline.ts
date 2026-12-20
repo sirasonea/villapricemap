@@ -149,13 +149,13 @@ export async function geocodeBuilding(t: Trade): Promise<{ geo: BuildingGeo; don
 }
 
 /** Center of a region by name (Kakao returns address_type REGION for 시도/시군구/동 names). */
-async function regionCenter(query: string): Promise<{ lat: number; lng: number } | null> {
+export async function regionCenter(query: string): Promise<{ lat: number; lng: number } | null> {
   const docs: KakaoAddressDoc[] = await searchAddress(query, 5);
   const doc = docs.find((d) => d.address_type === "REGION") ?? docs[0];
   return doc ? { lat: Number(doc.y), lng: Number(doc.x) } : null;
 }
 
-function ymShift(ym: string, delta: number): string {
+export function ymShift(ym: string, delta: number): string {
   const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(4)) - 1 + delta, 1);
   return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;
 }

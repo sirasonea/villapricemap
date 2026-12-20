@@ -2,7 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { cacheLife } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
-import type { BuildingDetail, BuildingMarker, DevSnapshot, TradeRow } from "./types";
+import type { BuildingDetail, BuildingMarker, DevSnapshot, RegionBubble, RegionLevel, TradeRow } from "./types";
 
 /*
  * Building data for the map. Reads Firestore, or a local JSON snapshot when DEV_DATA_FILE is
@@ -10,10 +10,10 @@ import type { BuildingDetail, BuildingMarker, DevSnapshot, TradeRow } from "./ty
  * Results are cached for an hour: the data changes at most once a day.
  */
 
-const devFile = () => (process.env.NODE_ENV !== "production" ? process.env.DEV_DATA_FILE : undefined);
+export const devFile = () => (process.env.NODE_ENV !== "production" ? process.env.DEV_DATA_FILE : undefined);
 
 let snapshot: Promise<DevSnapshot> | undefined;
-const loadSnapshot = (file: string) =>
+export const loadSnapshot = (file: string) =>
   (snapshot ??= readFile(file, "utf-8").then((s) => JSON.parse(s) as DevSnapshot));
 
 const toTradeRow = (t: Record<string, unknown>): TradeRow => ({
@@ -112,4 +112,35 @@ export async function getBuildingDetail(id: string): Promise<BuildingDetail | nu
     houseType: b.houseType ?? "",
     trades: txs.docs.map((d) => toTradeRow(d.data())).sort(byDateDesc),
   };
+}
+
+/** All regions of one level with their 1-year summary (few hundred at most, so fetched whole). */
+export async function getRegions(level: RegionLevel): Promise<RegionBubble[]> {
+  "use cache";
+  cacheLife("hours");
+
+  const file = devFile();
+  if (file) {
+    const snap = await loadSnapshot(file);
+    return (snap.regions ?? []).filter((r) => r.level === level && r.count > 0);
+  }
+
+  const snap = await adminDb().collection("regions").where("level", "==", level).get();
+  return snap.docs
+    .map((d) => {
+      const r = d.data();
+      return {
+        code: d.id,
+        level,
+        name: r.name as string,
+        parentCode: (r.parentCode as string | null) ?? null,
+        lat: r.centerLat as number,
+        lng: r.centerLng as number,
+        count: (r.summary1y?.count as number) ?? 0,
+        avgPricePerPyeong: (r.summary1y?.avgPricePerPyeong as number | null) ?? null,
+        fromYm: (r.summary1y?.fromYm as string) ?? "",
+        toYm: (r.summary1y?.toYm as string) ?? "",
+      };
+    })
+    .filter((r) => r.lat != null && r.count > 0);
 }

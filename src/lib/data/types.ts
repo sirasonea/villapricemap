@@ -1,3 +1,7 @@
+import type { RegionLevel } from "@/lib/regions";
+
+export type { RegionLevel };
+
 /** Shapes returned by the map APIs (plain JSON, prices in 만원). */
 
 export interface LatestTrade {
@@ -41,6 +45,32 @@ export interface BuildingDetail {
   trades: TradeRow[]; // newest first, cancelled included (flagged)
 }
 
+
+/** One region bubble: center and the pre-computed 1-year summary (평당가 in 만원/평). */
+export interface RegionBubble {
+  code: string;
+  level: RegionLevel;
+  name: string;
+  parentCode: string | null;
+  lat: number;
+  lng: number;
+  count: number;
+  avgPricePerPyeong: number | null;
+  fromYm: string;
+  toYm: string;
+}
+
+/** Monthly stats row (region_stats). */
+export interface RegionMonthStat {
+  regionCode: string;
+  ym: string;
+  count: number;
+  avgPricePerPyeong: number | null;
+  medianPricePerPyeong: number | null;
+  trimmedSum: number;
+  trimmedCount: number;
+}
+
 /** Local snapshot used in development instead of Firestore (see scripts/dev-snapshot.mts). */
 export interface DevSnapshot {
   createdAt: string;
@@ -52,4 +82,6 @@ export interface DevSnapshot {
     latest: LatestTrade | null;
   })[];
   trades: (TradeRow & { buildingId: string })[];
+  regions: RegionBubble[];
+  stats: RegionMonthStat[];
 }
