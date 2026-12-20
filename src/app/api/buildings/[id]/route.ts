@@ -1,0 +1,13 @@
+import type { NextRequest } from "next/server";
+import { getBuildingDetail } from "@/lib/data/buildings";
+
+/** GET /api/buildings/{id} → building info and all its trades. */
+export async function GET(_req: NextRequest, ctx: RouteContext<"/api/buildings/[id]">) {
+  const { id } = await ctx.params;
+  if (!/^[0-9a-f]{20}$/.test(id)) return Response.json({ error: "invalid id" }, { status: 400 });
+  const building = await getBuildingDetail(id);
+  if (!building) return Response.json({ error: "not found" }, { status: 404 });
+  return Response.json(building, {
+    headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" },
+  });
+}

@@ -10,7 +10,7 @@ A Korean web service that shows villa (연립·다세대) actual transaction pri
 
 ## Status
 
-M0 (environment setup) and M1 (data ingestion) are done: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions). The map does not show data yet (M2), and the cron route is still a stub.
+M0 (environment setup), M1 (data ingestion) and M2 (building markers) are done: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), and the map shows building markers with the 평당가/전체가격 toggle and a detail panel. Region aggregation (M3), trend charts (M4) and the cron sync (M5, route is still a stub) are next.
 
 ## Stack
 
@@ -21,6 +21,14 @@ M0 (environment setup) and M1 (data ingestion) are done: 서울 마포구 (11440
 - Firebase Firestore through the Admin SDK only (`src/lib/firebase/admin.ts`, `server-only`); the browser never touches Firestore, and `firestore.rules` denies everything. `src/lib/firebase/client.ts` is for login later (P2). Rules and indexes are versioned in `firestore.rules` / `firestore.indexes.json`; deploy with `npm run firestore:deploy` (Firebase CLI is a devDependency; `.firebaserc` points at Firebase project `villapricemap`, Firestore in `asia-northeast3`, Spark plan).
 - Charts: Recharts. Client data fetching: TanStack Query. Geo queries: geofire-common. Scripts: `tsx`.
 - Daily ingestion: Vercel Cron (`vercel.json`, 19:00 UTC = 04:00 KST) hitting `/api/cron/sync`, which checks `Authorization: Bearer $CRON_SECRET`. Hobby plan allows once a day; handlers must be idempotent.
+
+## Map (M2)
+
+- Zoom: Kakao level 1–4 shows building markers; level ≥ 5 is for region aggregates (M3) and shows a hint for now.
+- The client covers the viewport with geohash-6 tiles (`src/lib/geo.ts`, max 80) and fetches `GET /api/tiles/{hash}` per tile (TanStack Query, 1 h stale; CDN `s-maxage=3600`). `GET /api/buildings/{id}` returns a building with all its trades. Both read through `src/lib/data/buildings.ts` (`'use cache'` + `cacheLife('hours')`).
+- Markers are Kakao `CustomOverlay` buttons (`src/components/MapView.tsx`), placed most-recent-trade-first; a marker that would overlap one already placed is skipped until the user zooms in. Max 300.
+- Price mode (`usePriceMode`, stored in localStorage) switches markers between 평당가 and 전체가격; the detail panel always shows both. Formatting lives in `src/lib/format.ts`.
+- Dev data: `npm run dev-snapshot -- --sgg 11440` writes `data/dev/11440.json` (git-ignored) from data.go.kr + Kakao without touching Firestore; with `DEV_DATA_FILE` set (ignored in production) the data layer reads that file. Use it for UI work to save the Firestore read quota.
 
 ## Data pipeline (`src/lib/ingest/`)
 

@@ -63,6 +63,7 @@
 | `FIREBASE_ADMIN_PRIVATE_KEY` | 서비스 계정 키 JSON의 `private_key` | 서버 전용 (가장 민감) | [3](#3-firebase-firestore-데이터베이스) |
 | `NEXT_PUBLIC_FIREBASE_*` (6개) | Firebase 웹 앱 등록 설정값 | 브라우저 노출 가능 | [3-5](#3-5-선택-웹-앱-등록-로그인-기능용-p2) (선택, P2) |
 | `CRON_SECRET` | 직접 생성한 임의 문자열 | 서버 전용 | [6](#6-cron_secret-만들기) |
+| `DEV_DATA_FILE` | (선택, 개발 전용) 지도 데이터를 Firestore 대신 읽을 로컬 스냅샷 경로 | 서버 전용, 운영에서는 무시 | [7](#7-로컬에서-동작-확인) |
 
 > `NEXT_PUBLIC_` 으로 시작하는 변수만 브라우저 코드에서 쓸 수 있고, 빌드 시 코드에 박혀 들어갑니다. 서버 키에는 절대 이 접두사를 붙이지 마세요.
 
@@ -451,6 +452,22 @@ curl -i -H "Authorization: Bearer YOUR_CRON_SECRET" http://localhost:3001/api/cr
 ```
 
 ✅ **확인**: `/api/health` 가 `"allOk": true`, 첫 curl은 `401`, 두 번째는 `200`.
+
+### 개발용 로컬 스냅샷 (선택)
+
+Firestore 무료 플랜은 하루 읽기 5만 회입니다. 지도 화면을 고치며 새로고침을 반복하면 금방 닿으므로, 개발 중에는 로컬 파일로 지도를 띄울 수 있습니다.
+
+```bash
+npm run dev-snapshot -- --sgg 11440
+```
+
+data.go.kr 과 카카오 로컬 API로 마포구 60개월치를 받아 `data/dev/11440.json` 을 만듭니다 (Firestore 사용 안 함, git 제외 폴더). 그다음 `.env.local` 에 한 줄을 넣고 개발 서버를 다시 시작합니다.
+
+```
+DEV_DATA_FILE=data/dev/11440.json
+```
+
+이 값이 있으면 `/api/tiles/*`, `/api/buildings/*` 가 Firestore 대신 이 파일을 읽습니다. 운영(production)에서는 무시되고, 줄을 지우면 다시 Firestore를 읽습니다.
 
 ---
 

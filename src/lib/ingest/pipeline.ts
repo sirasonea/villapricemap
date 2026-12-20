@@ -36,7 +36,7 @@ export interface IngestResult {
 const PAGE_SIZE = 1000;
 
 /** Run fn over items with at most `limit` in flight. */
-async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   await Promise.all(
@@ -94,7 +94,7 @@ async function writeChanged(
   return written;
 }
 
-async function fetchMonth(sggCd: string, ym: string): Promise<Trade[]> {
+export async function fetchMonth(sggCd: string, ym: string): Promise<Trade[]> {
   const trades: Trade[] = [];
   for (let page = 1; ; page++) {
     const res = await fetchRhTrades(sggCd, ym, page, PAGE_SIZE);
@@ -132,7 +132,7 @@ interface BuildingGeo {
 }
 
 /** 지번 주소 → 좌표 + 법정동코드. Only accepts a match inside the same 시군구. */
-async function geocodeBuilding(t: Trade): Promise<{ geo: BuildingGeo; dong: DongInfo } | null> {
+export async function geocodeBuilding(t: Trade): Promise<{ geo: BuildingGeo; dong: DongInfo } | null> {
   if (!t.jibun) return null;
   const sido = SIDO_NAMES[t.sggCd.slice(0, 2)] ?? "";
   const docs = await searchAddress(`${sido} ${t.umdNm} ${t.jibun}`);
