@@ -1,0 +1,41 @@
+# OS / editor
+.DS_Store
+.claude/settings.local.json
+
+# dependencies
+node_modules/
+
+# Next.js / build
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# env files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Firebase / Vercel
+.firebase/
+firebase-debug.log
+firestore-debug.log
+service-account*.json
+*-firebase-adminsdk-*.json
+.vercel
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local data scratch
+data/raw/
+
+# from create-next-app
+/.pnp
+.pnp.*
+/coverage
+*.pem
+.pnpm-debug.log*
