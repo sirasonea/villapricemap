@@ -1,6 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["icn1"],
   "crons": [
-    { "path": "/api/cron/sync", "schedule": "0 19 * * *" }
+    { "path": "/api/cron/sync?slot=1", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/sync?slot=2", "schedule": "0 18 * * *" },
+    { "path": "/api/cron/sync?slot=3", "schedule": "0 19 * * *" },
+    { "path": "/api/cron/sync?slot=4", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/sync?slot=5", "schedule": "0 21 * * *" },
+    { "path": "/api/cron/sync?slot=6", "schedule": "0 22 * * *" }
   ]
 }

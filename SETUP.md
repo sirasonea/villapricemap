@@ -35,7 +35,7 @@
     ▼
 [Firebase Firestore]
     ▲
-[Vercel Cron] 매일 04:00 KST → /api/cron/sync (CRON_SECRET)
+[Vercel Cron] 매일 02~07시 KST 6회 → /api/cron/sync (CRON_SECRET)
 ```
 
 ### 필요한 계정
@@ -63,6 +63,7 @@
 | `FIREBASE_ADMIN_PRIVATE_KEY` | 서비스 계정 키 JSON의 `private_key` | 서버 전용 (가장 민감) | [3](#3-firebase-firestore-데이터베이스) |
 | `NEXT_PUBLIC_FIREBASE_*` (6개) | Firebase 웹 앱 등록 설정값 | 브라우저 노출 가능 | [3-5](#3-5-선택-웹-앱-등록-로그인-기능용-p2) (선택, P2) |
 | `CRON_SECRET` | 직접 생성한 임의 문자열 | 서버 전용 | [6](#6-cron_secret-만들기) |
+| `SYNC_BACKFILL_MONTHS_PER_DAY` | (선택) 자동 수집이 하루에 새로 적재할 시군구-개월 수, 기본 60 (= 하루 1개 구) | 서버 전용 | [8-5](#8-5-cron-확인) |
 | `DEV_DATA_FILE` | (선택, 개발 전용) 지도 데이터를 Firestore 대신 읽을 로컬 스냅샷 경로 | 서버 전용, 운영에서는 무시 | [7](#7-로컬에서-동작-확인) |
 
 > `NEXT_PUBLIC_` 으로 시작하는 변수만 브라우저 코드에서 쓸 수 있고, 빌드 시 코드에 박혀 들어갑니다. 서버 키에는 절대 이 접두사를 붙이지 마세요.
@@ -448,10 +449,12 @@ curl -i http://localhost:3001/api/cron/sync
 ```
 
 ```bash
-curl -i -H "Authorization: Bearer YOUR_CRON_SECRET" http://localhost:3001/api/cron/sync
+curl -i -H "Authorization: Bearer wrong" http://localhost:3001/api/cron/sync
 ```
 
-✅ **확인**: `/api/health` 가 `"allOk": true`, 첫 curl은 `401`, 두 번째는 `200`.
+✅ **확인**: `/api/health` 가 `"allOk": true`, 두 curl 모두 `401`.
+
+> 올바른 `CRON_SECRET` 으로 호출하면 **실제 수집이 실행**되어 Firestore 쓰기 한도를 씁니다. 로컬에서는 대신 `npm run sync -- --status` (진행 상태 보기) 또는 `npm run sync -- --only 11440` 을 쓰세요.
 
 ### 개발용 로컬 스냅샷 (선택)
 
@@ -529,12 +532,18 @@ git add -A && git commit -m "feat: ..." && git push origin main
 
 ### 8-5. Cron 확인
 
-- [`vercel.json`](vercel.json) 에 `0 19 * * *` (UTC 19시 = **한국 04시**) 로 `/api/cron/sync` 가 등록되어 있습니다.
-- Hobby(무료) 요금제: **하루 1회** 까지만 가능하고, 지정 시각의 **1시간 안 아무 때나** 실행됩니다. 더 자주 실행하는 식은 배포가 실패합니다.
+- [`vercel.json`](vercel.json) 에 `/api/cron/sync?slot=1` ~ `slot=6` 이 UTC 17~22시(= **한국 02~07시**) 매일 1회씩 등록되어 있습니다.
+  - Hobby(무료) 요금제: 프로젝트당 Cron 100개, **각각 하루 1회**, 지정 시각의 **1시간 안 아무 때나** 실행, 함수 실행은 **최대 300초**. 그래서 하루 6번에 나눠 돌립니다. (문서: https://vercel.com/docs/cron-jobs/usage-and-pricing , https://vercel.com/docs/functions/configuring-functions/duration)
+  - 함수 지역은 `icn1`(서울)로 고정했습니다 (`"regions"`). Firestore(서울)와 가깝고, 공공데이터포털이 해외 IP를 막는 경우를 피합니다.
+- 한 번 실행될 때마다 (약 200초 안에서):
+  1. **갱신**: 적재된 구 중 오늘 아직 갱신하지 않은 구의 최근 3개월 + 이번 달을 다시 받아 신규·정정·해제 거래를 반영
+  2. **처음 적재**: 서울 25개 구 중 다음 구를 12개월씩, 최근 달부터 60개월까지 적재 (하루 `SYNC_BACKFILL_MONTHS_PER_DAY` 개월, 기본 60 = 하루 1개 구)
+  - 진행 상태는 Firestore `sync_state` 컬렉션에 저장되고, 로컬에서 `npm run sync -- --status` 로 볼 수 있습니다.
+  - 서울 25개 구를 다 채우는 데 약 25일 걸립니다 (무료 플랜 하루 쓰기 2만 회 / 읽기 5만 회 기준).
 - Project → **Settings → Cron Jobs** 에서 등록 상태 확인 및 **Run** 으로 수동 실행 가능.
-- Cron은 **운영(Production) 배포에서만** 실행되고, 실패해도 재시도하지 않습니다 (동기화 코드는 여러 번 실행돼도 안전하게 만들 예정).
+- Cron은 **운영(Production) 배포에서만** 실행되고, 실패해도 재시도하지 않습니다. 수집은 몇 번 실행돼도 안전하고, 실패한 구는 다음 실행에서 다시 시도합니다.
 
-✅ **확인**: 운영 주소에서 지도가 보이고, Settings → Cron Jobs 에 `/api/cron/sync` 가 보인다. `https://<운영주소>/api/health` 는 404 (정상: 개발 전용).
+✅ **확인**: 운영 주소에서 지도가 보이고, Settings → Cron Jobs 에 `/api/cron/sync?slot=1~6` 이 보인다. `https://<운영주소>/api/health` 는 404 (정상: 개발 전용).
 
 ---
 
