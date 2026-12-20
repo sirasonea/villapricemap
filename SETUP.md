@@ -1,0 +1,562 @@
+# SETUP: 개발 환경 · 데이터베이스 · API 연동 설정 가이드
+
+이 문서는 **빌라 실거래가 지도(villapricemap)** 를 로컬에서 개발하고 Vercel에 배포하기까지 필요한 모든 설정을 순서대로 정리한 것입니다.
+위에서부터 차례대로 진행하면 됩니다. 각 단계 끝의 **✅ 확인** 항목으로 제대로 됐는지 점검하세요.
+
+> 기준일: 2026-12-21. 외부 서비스 화면의 메뉴 이름은 바뀔 수 있습니다. 다르면 각 단계의 공식 문서 링크를 기준으로 하세요.
+
+---
+
+## 목차
+
+0. [전체 흐름과 준비물](#0-전체-흐름과-준비물)
+1. [로컬 개발 환경](#1-로컬-개발-환경)
+2. [GitHub 저장소](#2-github-저장소)
+3. [Firebase (Firestore 데이터베이스)](#3-firebase-firestore-데이터베이스)
+4. [공공데이터포털 (실거래가 API)](#4-공공데이터포털-실거래가-api)
+5. [카카오 (지도 · 주소 검색 API)](#5-카카오-지도--주소-검색-api)
+6. [CRON_SECRET 만들기](#6-cron_secret-만들기)
+7. [로컬에서 전체 연결 점검](#7-로컬에서-전체-연결-점검)
+8. [Vercel 배포 (GitHub 푸시 → 자동 배포)](#8-vercel-배포-github-푸시--자동-배포)
+9. [문제 해결](#9-문제-해결)
+10. [보안 체크리스트](#10-보안-체크리스트)
+
+---
+
+## 0. 전체 흐름과 준비물
+
+```
+[브라우저] ── 카카오맵 JS SDK (NEXT_PUBLIC_KAKAO_MAP_KEY)
+    │
+    ▼
+[Next.js on Vercel]  /api/*  ──►  공공데이터포털 실거래가 API (DATA_GO_KR_API_KEY)
+    │                        ──►  카카오 로컬 API 주소→좌표 (KAKAO_REST_API_KEY)
+    │  firebase-admin (FIREBASE_ADMIN_*)
+    ▼
+[Firebase Firestore]
+    ▲
+[Vercel Cron] 매일 04:00 KST → /api/cron/sync (CRON_SECRET)
+```
+
+### 필요한 계정
+
+| 서비스 | 용도 | 가입 |
+|---|---|---|
+| GitHub | 소스 버전관리 | https://github.com |
+| Firebase (Google 계정) | Firestore 데이터베이스 | https://console.firebase.google.com |
+| 공공데이터포털 | 국토교통부 실거래가 API | https://www.data.go.kr |
+| Kakao Developers (카카오 계정) | 지도, 주소→좌표 변환 | https://developers.kakao.com |
+| Vercel (GitHub 계정으로 로그인) | 배포, Cron | https://vercel.com |
+
+### 환경 변수 한눈에 보기
+
+모든 값은 로컬은 `.env.local`, 운영은 Vercel 환경 변수에 넣습니다. 이름 목록은 [`.env.example`](.env.example)에 있습니다.
+
+| 변수 | 어디서 얻나 | 공개 여부 | 단계 |
+|---|---|---|---|
+| `NEXT_PUBLIC_KAKAO_MAP_KEY` | 카카오 앱 → JavaScript 키 | 브라우저에 노출됨 (도메인 제한으로 보호) | [5](#5-카카오-지도--주소-검색-api) |
+| `KAKAO_REST_API_KEY` | 카카오 앱 → REST API 키 | 서버 전용 | [5](#5-카카오-지도--주소-검색-api) |
+| `DATA_GO_KR_API_KEY` | 공공데이터포털 → 일반 인증키 (Decoding) | 서버 전용 | [4](#4-공공데이터포털-실거래가-api) |
+| `DATA_GO_KR_RH_TRADE_URL` | (선택) API 요청 주소 덮어쓰기 | 서버 전용 | [4](#4-공공데이터포털-실거래가-api) |
+| `FIREBASE_ADMIN_PROJECT_ID` | 서비스 계정 키 JSON의 `project_id` | 서버 전용 | [3](#3-firebase-firestore-데이터베이스) |
+| `FIREBASE_ADMIN_CLIENT_EMAIL` | 서비스 계정 키 JSON의 `client_email` | 서버 전용 | [3](#3-firebase-firestore-데이터베이스) |
+| `FIREBASE_ADMIN_PRIVATE_KEY` | 서비스 계정 키 JSON의 `private_key` | 서버 전용 (가장 민감) | [3](#3-firebase-firestore-데이터베이스) |
+| `NEXT_PUBLIC_FIREBASE_*` (6개) | Firebase 웹 앱 등록 설정값 | 브라우저 노출 가능 | [3-5](#3-5-선택-웹-앱-등록-로그인-기능용-p2) (선택, P2) |
+| `CRON_SECRET` | 직접 생성한 임의 문자열 | 서버 전용 | [6](#6-cron_secret-만들기) |
+
+> `NEXT_PUBLIC_` 으로 시작하는 변수만 브라우저 코드에서 쓸 수 있고, 빌드 시 코드에 박혀 들어갑니다. 서버 키에는 절대 이 접두사를 붙이지 마세요.
+
+---
+
+## 1. 로컬 개발 환경
+
+### 1-1. 필수 도구 설치
+
+| 도구 | 버전 | 설치 |
+|---|---|---|
+| Node.js | **22 이상** (firebase-admin 요구사항) | https://nodejs.org/ko/download |
+| Git | 최신 | macOS: `xcode-select --install` 또는 https://git-scm.com/downloads |
+| GitHub CLI (선택, 권장) | 최신 | https://cli.github.com |
+
+설치 확인:
+
+```bash
+node -v
+```
+
+```bash
+git --version
+```
+
+### 1-2. 저장소 받기 (새 컴퓨터에서 시작할 때)
+
+```bash
+git clone https://github.com/sirasonea/villapricemap.git
+```
+
+```bash
+cd villapricemap && npm install
+```
+
+> 이 폴더(`study with Lim/03_myreal`)에서 이미 작업 중이면 `npm install` 만 하면 됩니다.
+
+### 1-3. 환경 변수 파일 만들기
+
+```bash
+cp .env.example .env.local
+```
+
+`.env.local` 은 `.gitignore` 에 포함되어 있어 GitHub에 올라가지 않습니다. 이후 단계에서 값을 하나씩 채웁니다.
+
+### 1-4. 개발 서버 실행
+
+```bash
+npm run dev
+```
+
+http://localhost:3001 접속 (포트 3000은 다른 프로젝트 `02_real` 이 쓰므로 **3001** 고정).
+
+### 1-5. 자주 쓰는 명령
+
+| 명령 | 설명 |
+|---|---|
+| `npm run dev` | 개발 서버 (http://localhost:3001) |
+| `npm run build` | 운영 빌드 (Vercel과 같은 빌드를 로컬에서 확인) |
+| `npm run lint` | ESLint 검사 |
+| `npm run typecheck` | TypeScript 타입 검사 |
+| `npm run firestore:deploy` | Firestore 보안 규칙·인덱스 배포 |
+
+✅ **확인**: http://localhost:3001 에 "NEXT_PUBLIC_KAKAO_MAP_KEY 가 설정되지 않았습니다" 빨간 안내가 보이면 정상입니다. (키를 아직 안 넣었기 때문)
+
+---
+
+## 2. GitHub 저장소
+
+- 저장소: https://github.com/sirasonea/villapricemap
+- 로컬 `origin` 이 이미 이 저장소로 연결되어 있습니다. 확인:
+
+```bash
+git remote -v
+```
+
+### 2-1. ⚠️ 저장소 공개 범위
+
+현재 이 저장소는 **Public(공개)** 입니다. 코드에 키가 들어가지 않도록 설계되어 있지만, 실수로 키를 커밋하면 즉시 전 세계에 노출됩니다.
+
+- 비공개로 바꾸려면: 저장소 → **Settings → General → 맨 아래 Danger Zone → Change repository visibility → Make private**
+  (문서: https://docs.github.com/ko/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)
+- 공개로 유지한다면 [10. 보안 체크리스트](#10-보안-체크리스트)를 꼭 지키세요.
+
+### 2-2. Git 인증 (푸시가 안 될 때)
+
+GitHub CLI로 로그인하면 git 푸시 인증도 함께 설정됩니다.
+
+```bash
+gh auth login
+```
+
+```bash
+gh auth setup-git
+```
+
+### 2-3. 브랜치 규칙
+
+| 브랜치 | 결과 |
+|---|---|
+| `main` 에 푸시 | Vercel **운영(Production)** 자동 배포 |
+| 그 외 브랜치 푸시 / PR | Vercel **프리뷰(Preview)** 자동 배포 (PR에 URL 표시) |
+
+✅ **확인**: `git push origin main` 이 오류 없이 끝난다.
+
+---
+
+## 3. Firebase (Firestore 데이터베이스)
+
+공식 문서
+- Firestore 시작하기: https://firebase.google.com/docs/firestore/quickstart
+- Admin SDK 설정: https://firebase.google.com/docs/admin/setup
+- Firestore 위치: https://firebase.google.com/docs/firestore/locations
+- 요금제: https://firebase.google.com/pricing
+
+### 3-1. 프로젝트 만들기
+
+1. https://console.firebase.google.com 접속 → **프로젝트 만들기 (Create a project)**
+2. 프로젝트 이름: 예) `villapricemap` → 아래에 표시되는 **프로젝트 ID** 를 메모 (예: `villapricemap-1a2b3`)
+3. Google 애널리틱스: 지금은 필요 없으니 **사용 안 함** 으로 해도 됩니다.
+4. **프로젝트 만들기** 클릭 → 완료되면 **계속**
+
+### 3-2. Firestore 데이터베이스 만들기
+
+1. 왼쪽 메뉴 **빌드(Build) → Firestore Database** → **데이터베이스 만들기 (Create database)**
+2. 에디션/ID: 기본값 (`(default)`) 유지
+3. **위치(Location)**: `asia-northeast3 (Seoul)` 선택
+   - ⚠️ 위치는 **나중에 바꿀 수 없습니다.** 사용자와 Vercel 함수가 한국 근처이므로 서울을 권장합니다.
+4. 보안 규칙 시작 모드: **프로덕션 모드 (Start in production mode)** 선택
+   - 이 앱은 브라우저가 Firestore에 직접 접근하지 않고, 서버(Admin SDK)만 접근합니다. 규칙은 저장소의 [`firestore.rules`](firestore.rules)(전부 거부)로 관리합니다.
+5. **만들기**
+
+> 💰 **요금 메모**: 무료(Spark) 요금제의 Firestore 무료 할당량은 하루 읽기 5만 / 쓰기 2만 건 수준입니다. 개발과 일부 지역 시범 적재는 무료로 충분하지만, **전국 5년치 초기 적재(수십만 건 쓰기)** 는 하루 할당량을 넘으므로 여러 날에 나눠 적재하거나 종량제(Blaze)로 전환이 필요합니다. 정확한 수치는 https://firebase.google.com/pricing 에서 확인하세요.
+
+### 3-3. 서비스 계정 키 발급 (서버용 Admin SDK)
+
+1. 왼쪽 위 ⚙️ **프로젝트 설정 (Project settings)** → **서비스 계정 (Service accounts)** 탭
+   (바로가기: https://console.firebase.google.com/project/_/settings/serviceaccounts/adminsdk)
+2. **Firebase Admin SDK** 선택 상태에서 **새 비공개 키 생성 (Generate new private key)** → **키 생성**
+3. JSON 파일이 다운로드됩니다. 이 파일은 **DB 전체 관리자 권한** 이므로:
+   - 프로젝트 폴더 안에 두지 마세요. (실수로 커밋 방지. `.gitignore` 에 `*-firebase-adminsdk-*.json` 도 막아 두었습니다)
+   - 값을 옮긴 뒤에는 안전한 곳에 보관하거나 삭제하세요.
+4. JSON에서 세 값을 `.env.local` 에 옮깁니다.
+
+| JSON 필드 | `.env.local` 변수 |
+|---|---|
+| `project_id` | `FIREBASE_ADMIN_PROJECT_ID` |
+| `client_email` | `FIREBASE_ADMIN_CLIENT_EMAIL` |
+| `private_key` | `FIREBASE_ADMIN_PRIVATE_KEY` |
+
+`private_key` 는 **한 줄 그대로, 큰따옴표로 감싸서** 붙여 넣습니다. `\n` 문자는 지우지 마세요. 코드가 실제 줄바꿈으로 되돌립니다.
+
+```dotenv
+FIREBASE_ADMIN_PROJECT_ID=villapricemap-1a2b3
+FIREBASE_ADMIN_CLIENT_EMAIL=firebase-adminsdk-xxxxx@villapricemap-1a2b3.iam.gserviceaccount.com
+FIREBASE_ADMIN_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIEv....\n-----END PRIVATE KEY-----\n"
+```
+
+> 키를 잃어버렸거나 노출됐다면: Google Cloud 콘솔 **IAM 및 관리자 → 서비스 계정** (https://console.cloud.google.com/iam-admin/serviceaccounts) 에서 해당 키를 삭제하고 새로 발급하세요.
+
+### 3-4. Firebase CLI로 보안 규칙 · 인덱스 배포
+
+Firebase CLI는 프로젝트에 개발 의존성으로 설치되어 있어 `npx firebase` 로 씁니다. (문서: https://firebase.google.com/docs/cli)
+
+1. 로그인 (브라우저가 열림):
+
+```bash
+npx firebase login
+```
+
+2. 이 폴더를 Firebase 프로젝트에 연결 (목록에서 3-1의 프로젝트 선택, 별칭은 `default`):
+
+```bash
+npx firebase use --add
+```
+
+   → `.firebaserc` 파일이 생깁니다. 비밀값이 아니므로 커밋해도 됩니다.
+
+3. 규칙과 인덱스 배포:
+
+```bash
+npm run firestore:deploy
+```
+
+✅ **확인**: Firebase 콘솔 → Firestore Database → **규칙(Rules)** 탭에 `allow read, write: if false;` 가 보이고, **색인(Indexes)** 탭에 `region_stats`, `transactions` 복합 색인이 생성 중/완료로 보인다.
+
+### 3-5. (선택) 웹 앱 등록 — 로그인 기능용 (P2)
+
+지금 단계에서는 **건너뛰어도 됩니다.** 나중에 로그인·즐겨찾기(PRD P2)를 만들 때 필요합니다. (문서: https://firebase.google.com/docs/web/setup)
+
+1. ⚙️ 프로젝트 설정 → **일반(General)** 탭 → 아래 **내 앱** → 웹 아이콘 `</>`
+2. 앱 닉네임: `villapricemap-web` → Firebase 호스팅은 체크 해제 (배포는 Vercel) → **앱 등록**
+3. 표시되는 `firebaseConfig` 값을 `.env.local` 에 옮깁니다.
+
+| firebaseConfig | `.env.local` |
+|---|---|
+| `apiKey` | `NEXT_PUBLIC_FIREBASE_API_KEY` |
+| `authDomain` | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` |
+| `projectId` | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` |
+| `storageBucket` | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` |
+| `messagingSenderId` | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` |
+| `appId` | `NEXT_PUBLIC_FIREBASE_APP_ID` |
+
+> 웹 `apiKey` 는 비밀이 아닙니다 (브라우저에 노출되는 식별자). 실제 보호는 Firestore 보안 규칙이 합니다.
+
+---
+
+## 4. 공공데이터포털 (실거래가 API)
+
+### 4-1. 회원가입 · 로그인
+
+https://www.data.go.kr → 회원가입 (본인인증 필요) → 로그인
+
+### 4-2. 연립다세대 매매 실거래가 API 활용신청
+
+1. API 페이지 접속: **국토교통부_연립다세대 매매 실거래가 자료**
+   https://www.data.go.kr/data/15126467/openapi.do
+   - ⚠️ 이름이 비슷한 **"연립다세대 전월세 실거래가"**(15126473)와 헷갈리지 마세요. 우리는 **매매** 입니다.
+2. **활용신청** 클릭
+3. 활용목적: 예) "웹 사이트 개발 – 빌라 실거래가 지도 서비스" 입력
+4. 라이선스 동의 → **활용신청**
+5. 이 API는 보통 **자동 승인** 됩니다. 승인 상태는 **마이페이지 → 데이터활용 → Open API → 활용신청 현황** 에서 확인합니다.
+
+### 4-3. 인증키 확인
+
+1. 마이페이지 → **Open API → 활용신청 현황** → 신청한 API 클릭
+2. **일반 인증키** 가 두 가지로 보입니다.
+   - **Encoding**: URL 인코딩된 값
+   - **Decoding**: 원본 값 ← **이걸 사용합니다**
+3. `.env.local` 에 입력:
+
+```dotenv
+DATA_GO_KR_API_KEY=여기에_Decoding_키
+```
+
+> 왜 Decoding 키? 우리 코드(`src/lib/datagokr.ts`)가 요청할 때 키를 자동으로 URL 인코딩합니다. Encoding 키를 넣으면 두 번 인코딩되어 `SERVICE_KEY_IS_NOT_REGISTERED_ERROR` 가 납니다.
+
+### 4-4. 요청 주소 · 파라미터
+
+- 요청 주소 (코드 기본값): `https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2`
+  - API 페이지의 **상세기능 → 요청주소** 와 다르다면 `.env.local` 에 `DATA_GO_KR_RH_TRADE_URL` 로 덮어쓰세요.
+
+| 파라미터 | 필수 | 설명 | 예 |
+|---|---|---|---|
+| `serviceKey` | ✔ | 인증키 | |
+| `LAWD_CD` | ✔ | 법정동코드 **앞 5자리** (시군구) | `11440` (서울 마포구) |
+| `DEAL_YMD` | ✔ | 계약년월 6자리 | `202511` |
+| `pageNo` | | 페이지 번호 | `1` |
+| `numOfRows` | | 한 페이지 결과 수 | `1000` |
+
+- 응답 형식: XML (`response > header`, `response > body > items > item`)
+- 키 오류·호출 한도 초과는 `OpenAPI_ServiceResponse > cmmMsgHeader` 형식으로 옵니다 (코드가 자동으로 오류 메시지로 바꿔 줍니다).
+
+### 4-5. 터미널에서 바로 시험해 보기
+
+`YOUR_DECODING_KEY` 를 바꿔 넣고 실행 (curl의 `--data-urlencode` 가 인코딩해 줍니다):
+
+```bash
+curl -G "https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2" --data-urlencode "serviceKey=YOUR_DECODING_KEY" -d LAWD_CD=11440 -d DEAL_YMD=202511 -d numOfRows=5
+```
+
+> ⏱ **승인 직후에는 키가 바로 안 될 수 있습니다.** `SERVICE_KEY_IS_NOT_REGISTERED_ERROR` 가 나오면 보통 1~2시간 뒤 다시 시도하면 됩니다.
+
+### 4-6. 호출 한도
+
+- 개발계정에는 **일일 호출 한도** 가 있습니다 (API 페이지의 "트래픽" 항목 확인. 같은 기관의 아파트 매매 API는 개발계정 10,000건/일).
+- 전국 시군구(약 250개) × 월 수만큼 호출하므로 **5년치 초기 적재는 하루 한도를 넘을 수 있습니다.** 여러 날에 나눠 적재하거나, 활용신청 현황에서 **운영계정 신청(트래픽 증가)** 을 하세요 (활용사례 등록 필요).
+- 한도 초과 시 오류 코드 `22` (LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR).
+
+### 4-7. 법정동코드 자료 (지역 이름 · 계층)
+
+동/구/시 이름과 상하위 관계(PRD 4.1)는 법정동코드 자료로 만듭니다.
+
+- **국토교통부_법정동코드** (CSV / JSON): https://www.data.go.kr/data/15123287/fileData.do
+  - 파일 다운로드 후 `data/raw/` 에 두세요 (`.gitignore` 로 제외됨). 적재 스크립트는 M1 단계에서 만듭니다.
+- 참고(API 형태): 행정안전부_행정표준코드_법정동코드 https://www.data.go.kr/data/15077871/openapi.do
+
+✅ **확인**: 4-5의 curl 결과에 `<resultCode>000</resultCode>` (또는 `00`) 와 `<item>` 목록이 보인다.
+
+---
+
+## 5. 카카오 (지도 · 주소 검색 API)
+
+공식 문서
+- 앱 설정(키, 도메인): https://developers.kakao.com/docs/ko/app-setting/app
+- 카카오맵 시작하기(사용 설정): https://developers.kakao.com/docs/ko/kakaomap/common
+- 지도 Web API 가이드: https://apis.map.kakao.com/web/guide/
+- 로컬 API(주소 검색): https://developers.kakao.com/docs/ko/local/dev-guide
+
+### 5-1. 개발자 등록 · 앱 만들기
+
+1. https://developers.kakao.com 로그인 (카카오 계정) → 처음이면 개발자 등록 진행
+2. **내 애플리케이션**: https://developers.kakao.com/console/app → **애플리케이션 추가하기**
+3. 앱 이름: `빌라실거래가지도`, 회사명: 개인 이름 등 → 저장
+
+### 5-2. 키 확인
+
+앱 선택 → **[앱] → [플랫폼 키]** 에서 확인합니다.
+
+| 키 | 용도 | `.env.local` |
+|---|---|---|
+| **JavaScript 키** | 브라우저에서 지도 표시 | `NEXT_PUBLIC_KAKAO_MAP_KEY` |
+| **REST API 키** | 서버에서 주소→좌표 변환, 검색 | `KAKAO_REST_API_KEY` |
+
+> ⚠️ Admin 키는 이 프로젝트에서 쓰지 않습니다. 절대 어디에도 넣지 마세요.
+
+### 5-3. JavaScript SDK 도메인 등록 (필수)
+
+등록하지 않은 도메인에서는 지도가 뜨지 않습니다.
+
+1. **[앱] → [플랫폼 키] → [JavaScript 키] → JavaScript SDK 도메인**
+2. 아래 주소를 등록 (최대 10개, http/https 구분 없이 하나로 적용):
+   - `http://localhost:3001` (로컬 개발)
+   - Vercel 운영 도메인 (8단계 후 추가, 예: `https://villapricemap.vercel.app`)
+   - 필요하면 프리뷰 도메인
+3. 저장
+
+> "제품 링크" 도메인 목록은 다른 설정입니다. 반드시 **JavaScript SDK 도메인** 에 넣으세요.
+
+### 5-4. 카카오맵 사용 설정 켜기 (필수)
+
+1. 앱 관리 페이지 → **[카카오맵] → [사용 설정]** → **상태: ON**
+2. 이걸 켜지 않으면 키와 도메인이 맞아도 지도 SDK가 거부됩니다.
+
+> 💰 **2026-07-21 부터 카카오맵 API 이용 방식과 무료 쿼터가 바뀌었습니다.** 무료 쿼터는 계정에서 **카카오맵을 처음 활성화한 앱 1개** 에만 적용되고, 다른 앱은 비즈월렛 / 유료 API 설정이 필요할 수 있습니다. 이미 다른 프로젝트(예: `02_real`)에서 카카오맵을 쓰는 앱이 있다면, **그 앱의 키를 같이 쓰고 도메인만 추가** 하는 것도 방법입니다. 자세한 내용은 https://developers.kakao.com/docs/ko/kakaomap/common 의 공지를 확인하세요.
+
+### 5-5. REST API 키 시험
+
+```bash
+curl -G "https://dapi.kakao.com/v2/local/search/address.json" -H "Authorization: KakaoAK YOUR_REST_API_KEY" --data-urlencode "query=서울 마포구 망원동 1"
+```
+
+✅ **확인**:
+- curl 결과의 `documents[0]` 에 `x`(경도), `y`(위도) 가 있다.
+- `.env.local` 에 두 키를 넣고 `npm run dev` 재시작 후 http://localhost:3001 에 **서울시청 주변 지도** 가 보인다.
+
+---
+
+## 6. CRON_SECRET 만들기
+
+Vercel Cron이 매일 `/api/cron/sync` 를 호출할 때 `Authorization: Bearer <CRON_SECRET>` 헤더를 붙입니다. 이 값이 없거나 다르면 엔드포인트가 401을 돌려 외부의 임의 호출을 막습니다.
+(문서: https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs)
+
+```bash
+openssl rand -hex 32
+```
+
+출력된 64자 문자열을 `.env.local` 의 `CRON_SECRET` 에 넣습니다. (16자 이상, 공백·줄바꿈 없이)
+
+---
+
+## 7. 로컬에서 전체 연결 점검
+
+`.env.local` 을 다 채웠다면 개발 서버를 **재시작** 합니다 (환경 변수는 시작할 때만 읽음).
+
+```bash
+npm run dev
+```
+
+브라우저에서 http://localhost:3001/api/health 를 엽니다. 개발 모드 전용 점검 API이며 운영에서는 404입니다.
+
+```json
+{
+  "allOk": true,
+  "checks": {
+    "firestore":   { "ok": true, "detail": "Firestore 읽기 성공" },
+    "dataGoKr":    { "ok": true, "detail": "resultCode=000 (OK), 마포구 202511 거래 123건 / 첫 항목 필드: ..." },
+    "kakaoLocal":  { "ok": true, "detail": "서울 마포구 망원동 1 → 37.55..., 126.90..." },
+    "kakaoMapKey": { "ok": true, "detail": "설정됨 (지도가 화면에 뜨는지 / 에서 확인)" },
+    "cronSecret":  { "ok": true, "detail": "설정됨" }
+  }
+}
+```
+
+- `ok: false` 인 항목의 `detail` 에 원인이 적혀 있습니다. [9. 문제 해결](#9-문제-해결) 참고.
+- `dataGoKr` 의 "첫 항목 필드" 는 실제 응답 필드 이름입니다. 데이터 적재 코드(M1)를 만들 때 이 이름을 기준으로 합니다.
+
+Cron 엔드포인트 보호 확인 (`YOUR_CRON_SECRET` 교체):
+
+```bash
+curl -i http://localhost:3001/api/cron/sync
+```
+
+```bash
+curl -i -H "Authorization: Bearer YOUR_CRON_SECRET" http://localhost:3001/api/cron/sync
+```
+
+✅ **확인**: `/api/health` 가 `"allOk": true`, 첫 curl은 `401`, 두 번째는 `200`.
+
+---
+
+## 8. Vercel 배포 (GitHub 푸시 → 자동 배포)
+
+공식 문서
+- Git 연동: https://vercel.com/docs/git , GitHub: https://vercel.com/docs/git/vercel-for-github
+- 환경 변수: https://vercel.com/docs/environment-variables
+- Cron Jobs: https://vercel.com/docs/schedules/cron-jobs (요금제별 제한: https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing)
+
+### 8-1. 프로젝트 가져오기 (Import)
+
+1. https://vercel.com 에 **GitHub 계정으로 로그인**
+2. https://vercel.com/new (대시보드 오른쪽 위 **Add New… → Project**)
+3. **Import Git Repository** 목록에 `villapricemap` 이 없으면 **Adjust GitHub App Permissions** 를 눌러 Vercel GitHub App 에 이 저장소 접근 권한을 줍니다.
+4. `sirasonea/villapricemap` → **Import**
+5. 설정 확인
+   - Framework Preset: **Next.js** (자동 감지)
+   - Root Directory: `./` (그대로)
+   - Build / Output / Install 명령: 기본값 그대로
+6. **Environment Variables** 를 펼쳐 다음 단계 값을 넣은 뒤 **Deploy**
+   (지금 안 넣고 배포해도 되지만, 지도·API가 동작하지 않습니다. 나중에 넣으면 **재배포** 필요)
+
+### 8-2. 환경 변수 등록
+
+Project → **Settings → Environment Variables**
+
+| 변수 | Production | Preview | Development |
+|---|---|---|---|
+| `NEXT_PUBLIC_KAKAO_MAP_KEY` | ✔ | ✔ | ✔ |
+| `KAKAO_REST_API_KEY` | ✔ | ✔ | ✔ |
+| `DATA_GO_KR_API_KEY` | ✔ | ✔ | ✔ |
+| `FIREBASE_ADMIN_PROJECT_ID` | ✔ | ✔ | ✔ |
+| `FIREBASE_ADMIN_CLIENT_EMAIL` | ✔ | ✔ | ✔ |
+| `FIREBASE_ADMIN_PRIVATE_KEY` | ✔ | ✔ | ✔ |
+| `CRON_SECRET` | ✔ | | |
+| `NEXT_PUBLIC_FIREBASE_*` (P2) | ✔ | ✔ | ✔ |
+
+- 팁: `.env.local` 내용을 통째로 복사해 입력란에 **붙여넣기** 하면 여러 개가 한 번에 등록됩니다.
+- `FIREBASE_ADMIN_PRIVATE_KEY` 는 큰따옴표 없이 `-----BEGIN ... -----END PRIVATE KEY-----\n` 값만 넣습니다. (`\n` 그대로 두거나 실제 줄바꿈으로 넣어도 둘 다 동작)
+- 민감한 서버 키는 **Sensitive** 옵션을 켜 두면 등록 후 대시보드에서도 값이 보이지 않습니다.
+- ⚠️ 환경 변수를 추가·변경하면 **재배포해야 적용** 됩니다: **Deployments → 최신 배포 ⋯ → Redeploy**
+- (선택) Vercel CLI가 있다면 `vercel env pull .env.local` 로 Development 값을 로컬로 받을 수 있습니다. 배포 자체는 CLI로 하지 않고 **항상 GitHub 푸시** 로 합니다.
+
+### 8-3. 배포 확인과 도메인 등록
+
+1. 배포가 끝나면 **Visit** → 운영 주소 확인 (예: `https://villapricemap.vercel.app`, Project → Settings → Domains 에서 확인/변경)
+2. 이 주소를 **카카오 JavaScript SDK 도메인** 에 추가 ([5-3](#5-3-javascript-sdk-도메인-등록-필수))
+3. 운영 주소에서 지도가 보이는지 확인
+
+### 8-4. 자동 배포 흐름
+
+```bash
+git add -A && git commit -m "feat: ..." && git push origin main
+```
+
+- `main` 푸시 → 1~2분 뒤 운영 반영. 진행 상황은 Vercel **Deployments** 탭 또는 GitHub 커밋 옆 상태 아이콘에서 확인.
+- 빌드 실패 시 운영은 이전 버전 그대로 유지되고, Deployments 의 빌드 로그에 원인이 표시됩니다. 푸시 전에 `npm run build` 로 미리 확인하면 좋습니다.
+
+### 8-5. Cron 확인
+
+- [`vercel.json`](vercel.json) 에 `0 19 * * *` (UTC 19시 = **한국 04시**) 로 `/api/cron/sync` 가 등록되어 있습니다.
+- Hobby(무료) 요금제: **하루 1회** 까지만 가능하고, 지정 시각의 **1시간 안 아무 때나** 실행됩니다. 더 자주 실행하는 식은 배포가 실패합니다.
+- Project → **Settings → Cron Jobs** 에서 등록 상태 확인 및 **Run** 으로 수동 실행 가능.
+- Cron은 **운영(Production) 배포에서만** 실행되고, 실패해도 재시도하지 않습니다 (동기화 코드는 여러 번 실행돼도 안전하게 만들 예정).
+
+✅ **확인**: 운영 주소에서 지도가 보이고, Settings → Cron Jobs 에 `/api/cron/sync` 가 보인다. `https://<운영주소>/api/health` 는 404 (정상: 개발 전용).
+
+---
+
+## 9. 문제 해결
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 지도 자리에 "SDK를 불러오지 못했습니다" | JS 키 오류 / 도메인 미등록 / 카카오맵 사용 설정 OFF | [5-2](#5-2-키-확인)~[5-4](#5-4-카카오맵-사용-설정-켜기-필수) 재확인. 브라우저 개발자도구 콘솔·네트워크에서 `dapi.kakao.com` 응답 확인 |
+| 로컬은 되는데 운영에서 지도만 안 뜸 | 운영 도메인이 JavaScript SDK 도메인에 없음 / Vercel에 `NEXT_PUBLIC_KAKAO_MAP_KEY` 미등록 | 도메인 추가, 변수 등록 후 **재배포** (`NEXT_PUBLIC_` 은 빌드 때 박히므로 재배포 필수) |
+| Kakao Local `401` | REST API 키가 아닌 다른 키 사용, 헤더 형식 오류 | `Authorization: KakaoAK <REST API 키>` (KakaoAK 뒤 공백 1칸) |
+| data.go.kr `SERVICE_KEY_IS_NOT_REGISTERED_ERROR` (30) | 승인 직후 동기화 전 / Encoding 키를 넣음 | 1~2시간 대기, **Decoding** 키로 교체 |
+| data.go.kr `SERVICE_KEY_IS_NULL` / 코드 `20` | 키 누락 / 접근 거부 | `.env.local` 값, 서버 재시작 확인 |
+| data.go.kr `NO_OPENAPI_SERVICE_ERROR` (12) | 요청 주소 오타 | API 페이지 상세기능의 요청주소로 `DATA_GO_KR_RH_TRADE_URL` 설정 |
+| data.go.kr 코드 `22` | 일일 호출 한도 초과 | 다음 날 재시도, 운영계정 신청 ([4-6](#4-6-호출-한도)) |
+| data.go.kr 결과 0건 | 해당 시군구·월에 거래 없음, 최근 달은 신고 전 | 1~2달 전 `DEAL_YMD` 로 시험 |
+| Firestore `Failed to parse private key` | `FIREBASE_ADMIN_PRIVATE_KEY` 형식 오류 | 로컬: 큰따옴표로 감싸고 `\n` 유지. 앞뒤 `-----BEGIN/END-----` 포함 확인 |
+| Firestore `NOT_FOUND` / `5 NOT_FOUND` | Firestore 데이터베이스를 아직 안 만듦 | [3-2](#3-2-firestore-데이터베이스-만들기) |
+| Firestore `PERMISSION_DENIED` (Admin SDK) | 다른 프로젝트의 서비스 계정 키 | `FIREBASE_ADMIN_PROJECT_ID` 와 키의 프로젝트 일치 확인 |
+| 환경 변수를 바꿨는데 그대로 | 서버 재시작 / 재배포 안 함 | 로컬: `npm run dev` 재시작. Vercel: Redeploy |
+| `npm run dev` 포트 충돌 | 3001 사용 중 | 사용 중인 프로세스 종료: `lsof -i :3001` 확인 |
+| Vercel 빌드 실패 `Node.js version` | Node 22 미만 | Project → Settings → General → Node.js Version 을 22.x 이상으로 |
+
+---
+
+## 10. 보안 체크리스트
+
+- [ ] `.env.local`, 서비스 계정 JSON 파일은 **절대 커밋하지 않는다** (`git status` 에 보이면 안 됨)
+- [ ] 서버 키(`KAKAO_REST_API_KEY`, `DATA_GO_KR_API_KEY`, `FIREBASE_ADMIN_*`, `CRON_SECRET`)에 `NEXT_PUBLIC_` 를 붙이지 않는다
+- [ ] 카카오 JavaScript SDK 도메인에는 내 도메인만 등록한다
+- [ ] Firestore 규칙은 기본 전부 거부 (`firestore.rules`) 를 유지한다
+- [ ] 저장소가 Public 이라면 커밋 전 `git diff --staged` 로 키가 섞이지 않았는지 확인한다
+- [ ] 키가 노출됐다면 즉시 **재발급** 한다
+  - 카카오: 플랫폼 키 화면에서 키 재발급
+  - 공공데이터포털: 마이페이지에서 인증키 재발급
+  - Firebase: 서비스 계정 키 삭제 후 새로 발급 ([3-3](#3-3-서비스-계정-키-발급-서버용-admin-sdk))
+  - 재발급 후 `.env.local` 과 Vercel 환경 변수 모두 교체 → 재배포
+
+---
+
+## 다음 단계
+
+설정이 끝나면 PRD 마일스톤 **M1 (데이터)** 로 넘어갑니다: 법정동코드 적재 → 실거래가 수집 스크립트 → 지오코딩 → 서울 1개 구 시범 적재. ([PRD.md 8장](PRD.md#8-마일스톤))
