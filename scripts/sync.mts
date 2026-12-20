@@ -5,8 +5,10 @@
  *   npm run sync -- --only 11440                   # 한 시군구만
  *   npm run sync -- --budget 600                   # 시간 예산(초), 기본 200
  *   npm run sync -- --mark-loaded 11440 --from 202112 --to 202611   # 손으로 적재한 구 기록
+ *   npm run sync -- --rebuild-summaries            # 지도용 요약 문서(tiles, region_index) 전체 재생성
  */
 import { parseArgs } from "node:util";
+import { rebuildAllTiles, rebuildRegionIndex } from "@/lib/ingest/summaries";
 import { markLoaded, readSyncStates, runSync } from "@/lib/ingest/sync";
 
 const { values } = parseArgs({
@@ -17,10 +19,15 @@ const { values } = parseArgs({
     "mark-loaded": { type: "string" },
     from: { type: "string" },
     to: { type: "string" },
+    "rebuild-summaries": { type: "boolean", default: false },
   },
 });
 
-if (values["mark-loaded"]) {
+if (values["rebuild-summaries"]) {
+  const tiles = await rebuildAllTiles();
+  console.log(`타일: 건물 ${tiles.buildings}개 → 타일 ${tiles.tiles}개 (변경 저장 ${tiles.written}개)`);
+  console.log(`지역 인덱스: 변경 저장 ${await rebuildRegionIndex()}건`);
+} else if (values["mark-loaded"]) {
   if (!values.from || !values.to) {
     console.error("--mark-loaded 에는 --from YYYYMM --to YYYYMM 이 필요합니다");
     process.exit(1);

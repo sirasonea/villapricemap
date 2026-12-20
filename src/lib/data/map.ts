@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { cacheLife } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
 import { monthRange } from "@/lib/ingest/months";
+import { bubbleFromRegion, markerFromBuilding, showableRegion } from "./summaries";
 import type {
   BuildingDetail,
   BuildingMarker,
@@ -52,32 +53,14 @@ export async function getTileBuildings(tile: string): Promise<BuildingMarker[]> 
       .map((b) => ({ id: b.id, lat: b.lat, lng: b.lng, name: b.name, txCount: b.txCount, latest: b.latest! }));
   }
 
-  const snap = await adminDb()
-    .collection("buildings")
-    .orderBy("geohash")
-    .startAt(tile)
-    .endAt(`${tile}\uf8ff`)
-    .get();
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown> & { id: string })
-    .filter((b) => (b.txCount as number) > 0 && b.latestTx && b.lat != null)
-    .map((b) => {
-      const l = b.latestTx as Record<string, unknown>;
-      return {
-        id: b.id,
-        lat: b.lat as number,
-        lng: b.lng as number,
-        name: b.name as string,
-        txCount: b.txCount as number,
-        latest: {
-          dealDate: l.dealDate as string,
-          price: l.price as number,
-          area: l.area as number,
-          floor: (l.floor as number | null) ?? null,
-          pricePerPyeong: l.pricePerPyeong as number,
-        },
-      };
-    });
+  // One read: the tile summary written by the ingest pipeline (src/lib/ingest/summaries.ts).
+  const db = adminDb();
+  const summary = await db.collection("tiles").doc(tile).get();
+  if (summary.exists) return (summary.data()!.markers as BuildingMarker[]) ?? [];
+  // No summary yet (tile never rebuilt): fall back to the buildings query. Empty tiles land here
+  // too, which costs one read for an empty result.
+  const snap = await db.collection("buildings").orderBy("geohash").startAt(tile).endAt(`${tile}\uf8ff`).get();
+  return snap.docs.map((d) => markerFromBuilding(d.id, d.data())).filter((m) => m !== null);
 }
 
 /** One building with all its trades, newest first. */
@@ -135,23 +118,12 @@ export async function getRegions(level: RegionLevel): Promise<RegionBubble[]> {
     return (snap.regions ?? []).filter((r) => r.level === level && r.count > 0);
   }
 
-  const snap = await adminDb().collection("regions").where("level", "==", level).get();
-  return snap.docs.map((d) => toRegionBubble(d.id, d.data())).filter((r) => r.lat != null && r.count > 0);
-}
-
-function toRegionBubble(code: string, r: FirebaseFirestore.DocumentData): RegionBubble {
-  return {
-    code,
-    level: r.level as RegionLevel,
-    name: r.name as string,
-    parentCode: (r.parentCode as string | null) ?? null,
-    lat: r.centerLat as number,
-    lng: r.centerLng as number,
-    count: (r.summary1y?.count as number) ?? 0,
-    avgPricePerPyeong: (r.summary1y?.avgPricePerPyeong as number | null) ?? null,
-    fromYm: (r.summary1y?.fromYm as string) ?? "",
-    toYm: (r.summary1y?.toYm as string) ?? "",
-  };
+  // One read: the index written at the end of each sync run; fall back to querying regions.
+  const db = adminDb();
+  const index = await db.collection("region_index").doc(level).get();
+  if (index.exists) return (index.data()!.regions as RegionBubble[]) ?? [];
+  const snap = await db.collection("regions").where("level", "==", level).get();
+  return snap.docs.map((d) => bubbleFromRegion(d.id, d.data())).filter(showableRegion);
 }
 
 /** Monthly stats of one region, from its first stored month to the summary's last month. */
@@ -172,7 +144,7 @@ export async function getRegionTrend(code: string): Promise<RegionTrend | null> 
       db.collection("regions").doc(code).get(),
       db.collection("region_stats").where("regionCode", "==", code).orderBy("ym").get(),
     ]);
-    region = doc.exists ? toRegionBubble(code, doc.data()!) : undefined;
+    region = doc.exists ? bubbleFromRegion(code, doc.data()!) : undefined;
     rows = stats.docs.map((d) => d.data() as RegionMonthStat);
   }
   if (!region) return null;

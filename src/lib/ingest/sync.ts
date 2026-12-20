@@ -3,6 +3,7 @@ import { adminDb } from "@/lib/firebase/admin";
 import { SYNC_TARGET_NAMES, SYNC_TARGETS } from "@/lib/regions";
 import { lastMonth, monthRange, ymShift } from "./months";
 import { ingestSigungu } from "./pipeline";
+import { rebuildRegionIndex } from "./summaries";
 
 /*
  * Daily sync (M5), run by Vercel Cron several times each early morning (vercel.json) and locally
@@ -178,6 +179,12 @@ export async function runSync({
         await metaRef.set({ backfillDate: today, backfillMonths: backfilledToday }, { merge: true });
       }
       if (!s.complete) break; // finish one 시군구 before starting the next
+    }
+
+    // Region bubbles index (one doc per level) once per run, if anything was loaded.
+    if (steps.some((s) => !s.error)) {
+      const n = await rebuildRegionIndex();
+      log(`지역 인덱스 변경 저장 ${n}건`);
     }
 
     const fresh = await readSyncStates();

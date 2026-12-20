@@ -6,6 +6,7 @@
  */
 import { parseArgs } from "node:util";
 import { ingestSigungu, lastMonth, monthRange } from "@/lib/ingest/pipeline";
+import { rebuildRegionIndex } from "@/lib/ingest/summaries";
 
 const { values } = parseArgs({
   options: {
@@ -34,5 +35,6 @@ console.log(`시군구 ${values.sgg}: ${from} ~ ${to} (${months.length}개월)`)
 const started = Date.now();
 const result = await ingestSigungu({ sggCd: values.sgg, months, log: (m) => console.log(m) });
 console.log(JSON.stringify({ ...result, geocodeFailed: result.geocodeFailed.length, seconds: Math.round((Date.now() - started) / 1000) }, null, 2));
+console.log(`지역 인덱스 변경 저장 ${await rebuildRegionIndex()}건`);
 if (result.geocodeFailed.length) console.log("지오코딩 실패:", result.geocodeFailed.slice(0, 20).join(" / "));
 process.exit(0);

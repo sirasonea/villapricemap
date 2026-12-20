@@ -1,5 +1,5 @@
 import "server-only";
-import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import type { Firestore } from "firebase-admin/firestore";
 import { geohashForLocation } from "geofire-common";
 import { fetchRhTrades } from "@/lib/datagokr";
 import { adminDb } from "@/lib/firebase/admin";
@@ -8,6 +8,11 @@ import { SIDO_NAMES, sidoRegionCode, sigunguRegionCode, type RegionLevel } from 
 import { normalizeItem, type Trade } from "./normalize";
 import { lastMonth, monthRange, ymShift } from "./months";
 import { computeStats } from "./stats";
+import { pool, writeChanged } from "./write";
+
+export { pool, writeChanged };
+import { rebuildTiles } from "./summaries";
+import { TILE_LEN } from "@/lib/data/summaries";
 
 export { lastMonth, monthRange, ymShift };
 
@@ -37,65 +42,6 @@ export interface IngestResult {
 }
 
 const PAGE_SIZE = 1000;
-
-/** Run fn over items with at most `limit` in flight. */
-export async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]);
-      }
-    }),
-  );
-  return out;
-}
-
-/** Stable JSON of a document without bookkeeping fields, for change detection. */
-function fingerprint(data: FirebaseFirestore.DocumentData | undefined): string {
-  if (!data) return "";
-  const norm = (v: unknown): unknown => {
-    if (v === undefined) return null;
-    if (Array.isArray(v)) return v.map(norm);
-    if (v && typeof v === "object" && v.constructor === Object) {
-      return Object.fromEntries(
-        Object.keys(v as object)
-          .filter((k) => k !== "updatedAt")
-          .sort()
-          .map((k) => [k, norm((v as Record<string, unknown>)[k])]),
-      );
-    }
-    return v;
-  };
-  return JSON.stringify(norm(data));
-}
-
-/**
- * Write only documents whose content differs from what is stored (keeps daily re-runs
- * within the Firestore free-tier write quota). Returns the paths that were written.
- */
-async function writeChanged(
-  db: Firestore,
-  writer: FirebaseFirestore.BulkWriter,
-  docs: Map<string, FirebaseFirestore.DocumentData>, // path -> data (without updatedAt)
-): Promise<Set<string>> {
-  const paths = [...docs.keys()];
-  const written = new Set<string>();
-  for (let i = 0; i < paths.length; i += 300) {
-    const chunk = paths.slice(i, i + 300);
-    const snaps = await db.getAll(...chunk.map((p) => db.doc(p)));
-    snaps.forEach((snap, j) => {
-      const data = docs.get(chunk[j])!;
-      if (fingerprint(snap.data()) === fingerprint(data)) return;
-      writer.set(snap.ref, { ...data, updatedAt: FieldValue.serverTimestamp() });
-      written.add(chunk[j]);
-    });
-  }
-  await writer.flush();
-  return written;
-}
 
 export async function fetchMonth(sggCd: string, ym: string): Promise<Trade[]> {
   const trades: Trade[] = [];
@@ -263,7 +209,14 @@ export async function ingestSigungu({ sggCd, months, log = () => {} }: IngestOpt
     });
   });
   const buildingsWritten = await writeChanged(db, writer, buildingDocs);
-  log(`건물 ${buildingIds.length}개 (재계산 ${affected.size}개, 변경 저장 ${buildingsWritten.size}개)`);
+  // Map tiles (tiles/{geohash6}) holding a changed building
+  const changedTiles = new Set<string>();
+  for (const path of buildingsWritten) {
+    const hash = buildingDocs.get(path)?.geohash as string | null;
+    if (hash) changedTiles.add(hash.slice(0, TILE_LEN));
+  }
+  const tilesWritten = changedTiles.size ? await rebuildTiles(changedTiles, db) : 0;
+  log(`건물 ${buildingIds.length}개 (재계산 ${affected.size}개, 변경 저장 ${buildingsWritten.size}개, 타일 ${tilesWritten}개)`);
 
   // 5. Monthly stats: 시군구 and 법정동 from this fetch (each month is complete for this 시군구)
   let statsDocs = 0;
