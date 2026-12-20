@@ -5,6 +5,7 @@ import Script from "next/script";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import BuildingPanel from "@/components/BuildingPanel";
 import PriceToggle from "@/components/PriceToggle";
+import RegionPanel from "@/components/RegionPanel";
 import { usePriceMode, type PriceMode } from "@/hooks/usePriceMode";
 import type { BuildingMarker, RegionBubble } from "@/lib/data/types";
 import { formatPpp, formatPrice } from "@/lib/format";
@@ -73,8 +74,10 @@ const TIER_STYLE: Record<Tier, string> = {
 };
 
 /** Fill a region bubble: name, average 평당가 and trade count. */
-function renderBubble(el: HTMLButtonElement, r: RegionBubble, tier: Tier) {
-  el.className = `flex -translate-y-1/2 flex-col items-center rounded-2xl border-2 px-3 py-1.5 leading-tight text-white shadow-lg transition-transform hover:scale-105 ${TIER_STYLE[tier]}`;
+function renderBubble(el: HTMLButtonElement, r: RegionBubble, tier: Tier, selected: boolean) {
+  el.className = `flex -translate-y-1/2 flex-col items-center rounded-2xl border-2 px-3 py-1.5 leading-tight text-white shadow-lg transition-transform hover:scale-105 ${TIER_STYLE[tier]} ${
+    selected ? "scale-110 ring-4 ring-zinc-900/70" : ""
+  }`;
   el.replaceChildren();
   const name = document.createElement("span");
   name.className = "text-[11px] font-medium opacity-90";
@@ -102,6 +105,7 @@ export default function MapView() {
   );
   const [view, setView] = useState<View | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [selectedRegion, setSelectedRegion] = useState<RegionBubble | null>(null);
   const [mode, setMode] = usePriceMode();
 
   const showMarkers = view !== null && view.level <= MARKER_MAX_LEVEL;
@@ -213,7 +217,10 @@ export default function MapView() {
         }, 300);
       };
       window.kakao.maps.event.addListener(map, "idle", update);
-      window.kakao.maps.event.addListener(map, "click", () => setSelected(null));
+      window.kakao.maps.event.addListener(map, "click", () => {
+        setSelected(null);
+        setSelectedRegion(null);
+      });
       update();
     });
   }, []);
@@ -237,6 +244,7 @@ export default function MapView() {
         el.type = "button";
         el.addEventListener("click", (e) => {
           e.stopPropagation();
+          setSelectedRegion(null);
           setSelected(b.id);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
@@ -273,8 +281,8 @@ export default function MapView() {
         el.type = "button";
         el.addEventListener("click", (e) => {
           e.stopPropagation();
-          map.setCenter(new window.kakao.maps.LatLng(region.lat, region.lng));
-          map.setLevel(ZOOM_INTO[region.level], { animate: { duration: 300 } });
+          setSelected(null);
+          setSelectedRegion(region);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
           position: new window.kakao.maps.LatLng(region.lat, region.lng),
@@ -286,9 +294,18 @@ export default function MapView() {
         o = { overlay, el };
         overlays.set(region.code, o);
       }
-      renderBubble(o.el, region, tier);
+      renderBubble(o.el, region, tier, region.code === selectedRegion?.code);
+      o.overlay.setZIndex(region.code === selectedRegion?.code ? 10 : 1);
     }
-  }, [bubbles]);
+  }, [bubbles, selectedRegion]);
+
+  const zoomIntoRegion = useCallback((region: RegionBubble) => {
+    const map = mapRef.current;
+    if (!map) return;
+    setSelectedRegion(null);
+    map.setCenter(new window.kakao.maps.LatLng(region.lat, region.lng));
+    map.setLevel(ZOOM_INTO[region.level], { animate: { duration: 300 } });
+  }, []);
 
   const hint = !view
     ? null
@@ -346,7 +363,7 @@ export default function MapView() {
         )}
       </div>
 
-      {hint && !selected && (
+      {hint && !selected && !selectedRegion && (
         <p className="absolute bottom-8 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-900/85 px-4 py-2 text-sm text-white shadow-lg">
           {hint}
         </p>
@@ -357,6 +374,14 @@ export default function MapView() {
       )}
 
       {selected && <BuildingPanel id={selected} onClose={() => setSelected(null)} />}
+      {selectedRegion && (
+        <RegionPanel
+          key={selectedRegion.code}
+          code={selectedRegion.code}
+          onClose={() => setSelectedRegion(null)}
+          onZoomIn={() => zoomIntoRegion(selectedRegion)}
+        />
+      )}
     </>
   );
 }

@@ -6,7 +6,10 @@ import { adminDb } from "@/lib/firebase/admin";
 import { searchAddress, type KakaoAddressDoc } from "@/lib/kakao";
 import { SIDO_NAMES, sidoRegionCode, sigunguRegionCode, type RegionLevel } from "@/lib/regions";
 import { normalizeItem, type Trade } from "./normalize";
+import { lastMonth, monthRange, ymShift } from "./months";
 import { computeStats } from "./stats";
+
+export { lastMonth, monthRange, ymShift };
 
 /*
  * Firestore collections written here (PRD 4.3):
@@ -153,24 +156,6 @@ export async function regionCenter(query: string): Promise<{ lat: number; lng: n
   const docs: KakaoAddressDoc[] = await searchAddress(query, 5);
   const doc = docs.find((d) => d.address_type === "REGION") ?? docs[0];
   return doc ? { lat: Number(doc.y), lng: Number(doc.x) } : null;
-}
-
-export function ymShift(ym: string, delta: number): string {
-  const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(4)) - 1 + delta, 1);
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-/** Last full month, YYYYMM. */
-export function lastMonth(now = new Date()): string {
-  const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-/** YYYYMM list from `from` to `to`, inclusive. */
-export function monthRange(from: string, to: string): string[] {
-  const out: string[] = [];
-  for (let ym = from; ym <= to; ym = ymShift(ym, 1)) out.push(ym);
-  return out;
 }
 
 /**

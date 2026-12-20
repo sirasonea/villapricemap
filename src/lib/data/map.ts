@@ -2,7 +2,17 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { cacheLife } from "next/cache";
 import { adminDb } from "@/lib/firebase/admin";
-import type { BuildingDetail, BuildingMarker, DevSnapshot, RegionBubble, RegionLevel, TradeRow } from "./types";
+import { monthRange } from "@/lib/ingest/months";
+import type {
+  BuildingDetail,
+  BuildingMarker,
+  DevSnapshot,
+  RegionBubble,
+  RegionLevel,
+  RegionMonthStat,
+  RegionTrend,
+  TradeRow,
+} from "./types";
 
 /*
  * Building data for the map. Reads Firestore, or a local JSON snapshot when DEV_DATA_FILE is
@@ -126,21 +136,59 @@ export async function getRegions(level: RegionLevel): Promise<RegionBubble[]> {
   }
 
   const snap = await adminDb().collection("regions").where("level", "==", level).get();
-  return snap.docs
-    .map((d) => {
-      const r = d.data();
-      return {
-        code: d.id,
-        level,
-        name: r.name as string,
-        parentCode: (r.parentCode as string | null) ?? null,
-        lat: r.centerLat as number,
-        lng: r.centerLng as number,
-        count: (r.summary1y?.count as number) ?? 0,
-        avgPricePerPyeong: (r.summary1y?.avgPricePerPyeong as number | null) ?? null,
-        fromYm: (r.summary1y?.fromYm as string) ?? "",
-        toYm: (r.summary1y?.toYm as string) ?? "",
-      };
-    })
-    .filter((r) => r.lat != null && r.count > 0);
+  return snap.docs.map((d) => toRegionBubble(d.id, d.data())).filter((r) => r.lat != null && r.count > 0);
+}
+
+function toRegionBubble(code: string, r: FirebaseFirestore.DocumentData): RegionBubble {
+  return {
+    code,
+    level: r.level as RegionLevel,
+    name: r.name as string,
+    parentCode: (r.parentCode as string | null) ?? null,
+    lat: r.centerLat as number,
+    lng: r.centerLng as number,
+    count: (r.summary1y?.count as number) ?? 0,
+    avgPricePerPyeong: (r.summary1y?.avgPricePerPyeong as number | null) ?? null,
+    fromYm: (r.summary1y?.fromYm as string) ?? "",
+    toYm: (r.summary1y?.toYm as string) ?? "",
+  };
+}
+
+/** Monthly stats of one region, from its first stored month to the summary's last month. */
+export async function getRegionTrend(code: string): Promise<RegionTrend | null> {
+  "use cache";
+  cacheLife("hours");
+
+  let region: RegionBubble | undefined;
+  let rows: RegionMonthStat[];
+  const file = devFile();
+  if (file) {
+    const snap = await loadSnapshot(file);
+    region = snap.regions.find((r) => r.code === code);
+    rows = snap.stats.filter((s) => s.regionCode === code);
+  } else {
+    const db = adminDb();
+    const [doc, stats] = await Promise.all([
+      db.collection("regions").doc(code).get(),
+      db.collection("region_stats").where("regionCode", "==", code).orderBy("ym").get(),
+    ]);
+    region = doc.exists ? toRegionBubble(code, doc.data()!) : undefined;
+    rows = stats.docs.map((d) => d.data() as RegionMonthStat);
+  }
+  if (!region) return null;
+
+  const byYm = new Map(rows.map((r) => [r.ym, r]));
+  const first = rows.reduce((m, r) => (r.ym < m ? r.ym : m), region.toYm);
+  const months = monthRange(first, region.toYm).map((ym) => {
+    const r = byYm.get(ym);
+    return {
+      ym,
+      count: r?.count ?? 0,
+      avgPricePerPyeong: r?.avgPricePerPyeong ?? null,
+      medianPricePerPyeong: r?.medianPricePerPyeong ?? null,
+      trimmedSum: r?.trimmedSum ?? 0,
+      trimmedCount: r?.trimmedCount ?? 0,
+    };
+  });
+  return { region, months };
 }

@@ -71,6 +71,12 @@ export interface RegionMonthStat {
   trimmedCount: number;
 }
 
+/** A region with its monthly stats, oldest first (months without trades are filled with count 0). */
+export interface RegionTrend {
+  region: RegionBubble;
+  months: Omit<RegionMonthStat, "regionCode">[];
+}
+
 /** Local snapshot used in development instead of Firestore (see scripts/dev-snapshot.mts). */
 export interface DevSnapshot {
   createdAt: string;

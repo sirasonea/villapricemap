@@ -467,7 +467,7 @@ data.go.kr 과 카카오 로컬 API로 마포구 60개월치를 받아 건물·�
 DEV_DATA_FILE=data/dev/11440.json
 ```
 
-이 값이 있으면 `/api/tiles/*`, `/api/buildings/*`, `/api/regions` 가 Firestore 대신 이 파일을 읽습니다. 운영(production)에서는 무시되고, 줄을 지우면 다시 Firestore를 읽습니다.
+이 값이 있으면 `/api/tiles/*`, `/api/buildings/*`, `/api/regions/*` 가 Firestore 대신 이 파일을 읽습니다. 운영(production)에서는 무시되고, 줄을 지우면 다시 Firestore를 읽습니다.
 
 ---
 
