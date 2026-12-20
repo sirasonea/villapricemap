@@ -42,7 +42,7 @@ export async function GET() {
       return `resultCode=${page.resultCode} (${page.resultMsg}), 마포구 ${ymd} 거래 ${page.totalCount}건${sample}`;
     }),
     run(async () => {
-      const r = await geocodeAddress("서울 마포구 망원동 1");
+      const r = await geocodeAddress("서울 중구 세종대로 110");
       return r ? `${r.addressName} → ${r.lat}, ${r.lng}` : "응답은 성공, 결과 없음";
     }),
   ]);

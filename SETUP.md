@@ -233,19 +233,19 @@ Firebase CLI는 프로젝트에 개발 의존성으로 설치되어 있어 `npx 
 npx firebase login
 ```
 
-2. 이 폴더를 Firebase 프로젝트에 연결 (목록에서 3-1의 프로젝트 선택, 별칭은 `default`):
+2. 이 폴더는 이미 Firebase 프로젝트 `villapricemap` 에 연결되어 있습니다 (저장소의 `.firebaserc`). 다른 프로젝트로 바꿀 때만 실행:
 
 ```bash
 npx firebase use --add
 ```
-
-   → `.firebaserc` 파일이 생깁니다. 비밀값이 아니므로 커밋해도 됩니다.
 
 3. 규칙과 인덱스 배포:
 
 ```bash
 npm run firestore:deploy
 ```
+
+> `firebase login` 없이 서비스 계정 키 파일로 배포할 수도 있습니다: `GOOGLE_APPLICATION_CREDENTIALS=/키파일/경로.json npx firebase deploy --only firestore:rules,firestore:indexes --non-interactive`
 
 ✅ **확인**: Firebase 콘솔 → Firestore Database → **규칙(Rules)** 탭에 `allow read, write: if false;` 가 보이고, **색인(Indexes)** 탭에 `region_stats`, `transactions` 복합 색인이 생성 중/완료로 보인다.
 
@@ -392,7 +392,7 @@ curl -G "https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTra
 ### 5-5. REST API 키 시험
 
 ```bash
-curl -G "https://dapi.kakao.com/v2/local/search/address.json" -H "Authorization: KakaoAK YOUR_REST_API_KEY" --data-urlencode "query=서울 마포구 망원동 1"
+curl -G "https://dapi.kakao.com/v2/local/search/address.json" -H "Authorization: KakaoAK YOUR_REST_API_KEY" --data-urlencode "query=서울 중구 세종대로 110"
 ```
 
 ✅ **확인**:
@@ -430,7 +430,7 @@ npm run dev
   "checks": {
     "firestore":   { "ok": true, "detail": "Firestore 읽기 성공" },
     "dataGoKr":    { "ok": true, "detail": "resultCode=000 (OK), 마포구 202511 거래 123건 / 첫 항목 필드: ..." },
-    "kakaoLocal":  { "ok": true, "detail": "서울 마포구 망원동 1 → 37.55..., 126.90..." },
+    "kakaoLocal":  { "ok": true, "detail": "서울 중구 세종대로 110 → 37.56..., 126.97..." },
     "kakaoMapKey": { "ok": true, "detail": "설정됨 (지도가 화면에 뜨는지 / 에서 확인)" },
     "cronSecret":  { "ok": true, "detail": "설정됨" }
   }
