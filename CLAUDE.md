@@ -10,7 +10,7 @@ A Korean web service that shows villa (연립·다세대) actual transaction pri
 
 ## Status
 
-M0 (environment setup) is in place: Next.js app, Firebase Admin/client helpers, data.go.kr and Kakao Local clients, a Kakao map page, a dev-only health check and a stub cron route. Data ingestion (M1) and map features are not built yet.
+M0 (environment setup) and M1 (data ingestion) are done: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions). The map does not show data yet (M2), and the cron route is still a stub.
 
 ## Stack
 
@@ -21,6 +21,15 @@ M0 (environment setup) is in place: Next.js app, Firebase Admin/client helpers, 
 - Firebase Firestore through the Admin SDK only (`src/lib/firebase/admin.ts`, `server-only`); the browser never touches Firestore, and `firestore.rules` denies everything. `src/lib/firebase/client.ts` is for login later (P2). Rules and indexes are versioned in `firestore.rules` / `firestore.indexes.json`; deploy with `npm run firestore:deploy` (Firebase CLI is a devDependency; `.firebaserc` points at Firebase project `villapricemap`, Firestore in `asia-northeast3`, Spark plan).
 - Charts: Recharts. Client data fetching: TanStack Query. Geo queries: geofire-common. Scripts: `tsx`.
 - Daily ingestion: Vercel Cron (`vercel.json`, 19:00 UTC = 04:00 KST) hitting `/api/cron/sync`, which checks `Authorization: Bearer $CRON_SECRET`. Hobby plan allows once a day; handlers must be idempotent.
+
+## Data pipeline (`src/lib/ingest/`)
+
+- Run locally: `npm run ingest -- --sgg 11440 [--from YYYYMM --to YYYYMM | --months 60]` (`scripts/ingest.mts`; runs with `--conditions=react-server` so `server-only` imports work outside Next.js). The cron route should call the same `ingestSigungu`.
+- `normalize.ts`: raw item → `Trade`. Prices in 만원, 평당가 on 전용면적 (`src/lib/pricing.ts`). Cancelled trades (`cdealType` set) are stored with `cancelled: true` and excluded from stats and building summaries.
+- IDs: `txId` = hash of the trade's fields; identical rows in one month (several units sold the same day at the same price) get `-1`, `-2` suffixes. `buildingId` = hash of 시군구 + 법정동 + 지번.
+- Regions come from Kakao geocoding, not a 법정동코드 file: Kakao returns the 10-digit `b_code` and names. Codes: 시도 `XX00000000`, 시군구 `XXXXX00000`, 법정동 = `b_code`. Geocoding only accepts a match whose `b_code` starts with the 시군구 code.
+- Stats (`region_stats/{code}_{ym}`): 시군구/동 computed from the full month fetch; 시도 summed from its 시군구 docs (no median). Averages drop ±3σ outliers when n ≥ 10; `trimmedSum`/`trimmedCount` are kept so larger regions and periods can be aggregated.
+- Quotas: Firestore Spark = 50k reads / 20k writes per day. `writeChanged` reads each target doc and writes only real changes, and building summaries are recomputed only for buildings whose trades changed. A full 60-month first load of one 구 costs ~10k writes, so load one or two 구 per day. Kakao Local has a per-second limit; geocoding runs 3 at a time with backoff.
 
 ## Secrets
 

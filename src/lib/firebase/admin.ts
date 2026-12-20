@@ -19,6 +19,9 @@ function adminApp(): App {
 
 /** Firestore through the Admin SDK (bypasses security rules — server only). */
 export function adminDb(): Firestore {
-  db ??= getFirestore(adminApp());
+  if (!db) {
+    db = getFirestore(adminApp());
+    db.settings({ ignoreUndefinedProperties: true });
+  }
   return db;
 }
