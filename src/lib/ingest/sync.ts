@@ -1,6 +1,6 @@
 import "server-only";
 import { adminDb } from "@/lib/firebase/admin";
-import { SYNC_TARGETS } from "@/lib/regions";
+import { SYNC_TARGET_NAMES, SYNC_TARGETS } from "@/lib/regions";
 import { lastMonth, monthRange, ymShift } from "./months";
 import { ingestSigungu } from "./pipeline";
 
@@ -58,7 +58,7 @@ const currentMonth = (d = new Date()) => kstDate(d).slice(0, 7).replace("-", "")
 
 const emptyState = (sggCd: string): SyncState => ({
   sggCd,
-  name: SYNC_TARGETS[sggCd] ?? sggCd,
+  name: SYNC_TARGET_NAMES[sggCd] ?? sggCd,
   loadedFrom: null,
   loadedTo: null,
   complete: false,
@@ -68,7 +68,7 @@ const emptyState = (sggCd: string): SyncState => ({
 
 export async function readSyncStates(): Promise<SyncState[]> {
   const db = adminDb();
-  const codes = Object.keys(SYNC_TARGETS);
+  const codes = SYNC_TARGETS.map(([c]) => c);
   const snaps = await db.getAll(...codes.map((c) => db.collection("sync_state").doc(c)));
   return snaps.map((s, i) => (s.exists ? ({ ...emptyState(codes[i]), ...s.data() } as SyncState) : emptyState(codes[i])));
 }

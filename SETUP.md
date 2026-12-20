@@ -517,9 +517,11 @@ Project → **Settings → Environment Variables**
 
 ### 8-3. 배포 확인과 도메인 등록
 
-1. 배포가 끝나면 **Visit** → 운영 주소 확인 (예: `https://villapricemap.vercel.app`, Project → Settings → Domains 에서 확인/변경)
+1. 배포가 끝나면 **Visit** → 운영 주소 확인. 이 프로젝트는 `https://villapricemap.vercel.app` (Project → Settings → Domains 에서 확인/변경)
 2. 이 주소를 **카카오 JavaScript SDK 도메인** 에 추가 ([5-3](#5-3-javascript-sdk-도메인-등록-필수))
 3. 운영 주소에서 지도가 보이는지 확인
+   - 미리보기(Preview) 배포 주소(`villapricemap-xxxx.vercel.app`)는 카카오에 등록되지 않아 지도가 뜨지 않습니다. 필요하면 그 주소도 추가하세요.
+   - 첫 배포 때 Vercel이 **2단계 인증 설정 안내**와 **이메일 본인 확인(6자리 코드)** 을 요구할 수 있습니다. 둘 다 계정 주인이 직접 처리합니다.
 
 ### 8-4. 자동 배포 흐름
 
@@ -539,6 +541,7 @@ git add -A && git commit -m "feat: ..." && git push origin main
   1. **갱신**: 적재된 구 중 오늘 아직 갱신하지 않은 구의 최근 3개월 + 이번 달을 다시 받아 신규·정정·해제 거래를 반영
   2. **처음 적재**: 서울 25개 구 중 다음 구를 12개월씩, 최근 달부터 60개월까지 적재 (하루 `SYNC_BACKFILL_MONTHS_PER_DAY` 개월, 기본 60 = 하루 1개 구)
   - 진행 상태는 Firestore `sync_state` 컬렉션에 저장되고, 로컬에서 `npm run sync -- --status` 로 볼 수 있습니다.
+  - 손으로 적재한 구(`npm run ingest`)는 `npm run sync -- --mark-loaded <시군구> --from YYYYMM --to YYYYMM` 로 기록해야 다시 받지 않습니다. 마포구(11440, 202112~202611)는 기록해 두었습니다.
   - 서울 25개 구를 다 채우는 데 약 25일 걸립니다 (무료 플랜 하루 쓰기 2만 회 / 읽기 5만 회 기준).
 - Project → **Settings → Cron Jobs** 에서 등록 상태 확인 및 **Run** 으로 수동 실행 가능.
 - Cron은 **운영(Production) 배포에서만** 실행되고, 실패해도 재시도하지 않습니다. 수집은 몇 번 실행돼도 안전하고, 실패한 구는 다음 실행에서 다시 시도합니다.

@@ -10,7 +10,7 @@ A Korean web service that shows villa (연립·다세대) actual transaction pri
 
 ## Status
 
-M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is built but not yet run against Firestore; Vercel is not connected yet. Filters and search (PRD 3.5/3.6) come after.
+M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is built and 마포구 is recorded as loaded in `sync_state`; the first cron runs start at 02:00 KST. Vercel is connected and production is https://villapricemap.vercel.app. Filters and search (PRD 3.5/3.6) come after.
 
 ## Stack
 
@@ -55,7 +55,7 @@ All keys come from environment variables. Real values go in `.env.local` (git-ig
 
 ## Deployment
 
-Vercel is to be connected to the GitHub repo `https://github.com/sirasonea/villapricemap` and deploy automatically: a push to `main` is a production deploy, any other branch or PR gets a preview URL. When the owner asks to "deploy" (배포) or "push" (푸시), the job is only: commit and `git push origin main`. Never deploy with the Vercel CLI or anywhere else.
+Vercel project `villapricemap` (team sirasonea, Hobby) is connected to the GitHub repo `https://github.com/sirasonea/villapricemap` and deploys automatically; production is https://villapricemap.vercel.app (registered as a Kakao JavaScript SDK domain; preview URLs are not, so the map does not load there): a push to `main` is a production deploy, any other branch or PR gets a preview URL. When the owner asks to "deploy" (배포) or "push" (푸시), the job is only: commit and `git push origin main`. Never deploy with the Vercel CLI or anywhere else.
 
 ## Running
 
