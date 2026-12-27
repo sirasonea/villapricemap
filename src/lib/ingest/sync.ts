@@ -12,7 +12,7 @@ import { rebuildRegionIndex } from "./summaries";
  *      REFRESH_MONTHS full months plus the current month (new, corrected and cancelled trades).
  *   2. Backfill: the next 시군구 in SYNC_TARGETS that is not fully loaded gets the next chunk of
  *      BACKFILL_CHUNK months, newest first, until it reaches TARGET_MONTHS. Backfill is capped
- *      per day (Firestore Spark quota: 50k reads / 20k writes per day).
+ *      per day (Firestore free tier: 50k reads / 20k writes per day; beyond it Blaze bills).
  * State lives in sync_state/{sggCd}; sync_state/_meta holds a lock and the daily backfill count.
  * Every step is an idempotent ingestSigungu call, so a run cut off by the time limit is safe.
  */
@@ -20,8 +20,11 @@ import { rebuildRegionIndex } from "./summaries";
 const REFRESH_MONTHS = 3;
 const TARGET_MONTHS = 60;
 const BACKFILL_CHUNK = 12;
-/** 시군구-months of backfill per day. One 구 × 60 months ≈ 10k writes / 20k reads. */
-const backfillPerDay = () => Number(process.env.SYNC_BACKFILL_MONTHS_PER_DAY ?? 60);
+/**
+ * 시군구-months of backfill per day. One 구 × 60 months ≈ 10k writes / 20k reads.
+ * Default 180 (three 구 a day) since the project moved to the Blaze plan; was 60 on Spark.
+ */
+const backfillPerDay = () => Number(process.env.SYNC_BACKFILL_MONTHS_PER_DAY ?? 180);
 const LOCK_MS = 6 * 60 * 1000;
 
 export interface SyncState {

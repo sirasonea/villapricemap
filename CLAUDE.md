@@ -10,7 +10,7 @@ A Korean web service that shows villa (연립·다세대) actual transaction pri
 
 ## Status
 
-M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is built and 마포구 is recorded as loaded in `sync_state`; the first cron runs start at 02:00 KST. Vercel is connected and production is https://villapricemap.vercel.app. Filters and search (PRD 3.5/3.6) come after.
+M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is running: as of 2026-12-27, 7 구 are loaded (마포·서대문·은평·양천·강서·영등포·동작), three more per day after that. Vercel is connected and production is https://villapricemap.vercel.app. Filters and search (PRD 3.5/3.6) come after.
 
 ## Stack
 
@@ -46,7 +46,7 @@ M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region b
 ## Daily sync (`src/lib/ingest/sync.ts`)
 
 - Targets: `SYNC_TARGETS` in `src/lib/regions.ts` (서울 25개 구, in load order). Service area decision: 서울 only (chosen while on Spark; the project is now on Blaze, so 수도권/전국 is a cost question, not a hard limit).
-- Each run (cron or `npm run sync`), within a ~200 s budget: (1) refresh every loaded 구 not refreshed today (KST): last 3 full months + current month; (2) backfill the first incomplete 구 in 12-month chunks, newest first, to 60 months, capped by `SYNC_BACKFILL_MONTHS_PER_DAY` (default 60 ≈ one 구 ≈ 10k writes). A 구's first chunk includes the current month and counts as its refresh. One 구 is finished before the next starts.
+- Each run (cron or `npm run sync`), within a ~200 s budget: (1) refresh every loaded 구 not refreshed today (KST): last 3 full months + current month; (2) backfill the first incomplete 구 in 12-month chunks, newest first, to 60 months, capped by `SYNC_BACKFILL_MONTHS_PER_DAY` (default 180 ≈ three 구 ≈ 30k writes; was 60 while on Spark). One 구 × 60 months loads in one cron run (~1 min), so the cap, not the 300 s limit, sets the pace. A 구's first chunk includes the current month and counts as its refresh. One 구 is finished before the next starts.
 - State: `sync_state/{sggCd}` (`loadedFrom`, `loadedTo`, `complete`, `refreshedOn`, `lastRun`); `sync_state/_meta` holds a lock (6 min lease) and the daily backfill count. A failed step stops the run; the next run retries.
 - A 구 loaded by hand with `npm run ingest` must be recorded with `npm run sync -- --mark-loaded <sgg> --from YYYYMM --to YYYYMM`, or the sync loads it again. `npm run sync -- --status` shows progress.
 
