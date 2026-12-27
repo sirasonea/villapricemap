@@ -113,7 +113,7 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
           <p className="p-6 text-sm text-zinc-500">아직 수집된 물건이 없습니다. 옥션원에서 수집한 뒤 여기에 표시됩니다.</p>
         )}
         {rows.length > 0 && (
-          <table className="w-full min-w-[56rem] border-separate border-spacing-0 text-sm">
+          <table className="w-full min-w-[64rem] border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10 bg-zinc-100 text-left text-xs text-zinc-600">
               <tr>
                 {["매각기일", "사건번호", "용도", "소재지", "면적 (건물 / 대지)", "감정가", "최저가", "상태", ""].map((h) => (
@@ -139,7 +139,7 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
                       <div className="text-xs text-zinc-500">{it.court}</div>
                     </td>
                     <td className="border-b border-zinc-100 px-3 py-2 whitespace-nowrap">{it.usage}</td>
-                    <td className="border-b border-zinc-100 px-3 py-2">
+                    <td className="min-w-64 border-b border-zinc-100 px-3 py-2">
                       {it.address}
                       {it.note && <div className="text-xs text-amber-700">{it.note}</div>}
                     </td>
