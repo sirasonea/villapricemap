@@ -552,6 +552,30 @@ git add -A && git commit -m "feat: ..." && git push origin main
 
 ---
 
+## 8-6. 경매 물건 수집 (옥션원, 요청할 때만)
+
+경매검색 탭과 지도의 경매 마커는 [옥션원](https://www.auction1.co.kr) 진행 물건을 모아 Firestore `auction_index` 에 저장한 것입니다. 옥션원은 유료 회원 사이트라 **이 Mac 의 Aside 브라우저에서 소유자가 옥션원에 로그인**한 상태로, AI(Claude Code)가 수집합니다. 자동 실행은 없고, "경매 갱신해줘"라고 요청할 때마다 다시 모읍니다.
+
+> ⚠️ 옥션원 정보를 공개 사이트에 올리는 것은 옥션원 약관(무단 재배포 금지)에 걸릴 수 있습니다. 소유자가 이 위험을 알고 공개하기로 결정했습니다 (2026-12-27).
+
+1. Aside 브라우저에서 옥션원에 로그인 (비밀번호는 소유자가 직접 입력).
+2. AI 가 법원별로 검색합니다. 목록 주소 `https://www.auction1.co.kr/auction/ca_list.php` 에 GET 파라미터: `lawsup`(법원), `state=1,2,17,18`(진행물건), `s_class`(물건종류), `scale=100`, `ck_photo=1`, `start`(0, 100, …).
+   - 빌라: `s_class=8,32` (다세대(빌라), 다가구(원룸등))
+   - 신축용 부지: `s_class=2,32,3,5` (주택, 다가구, 근린주택, 근린시설) + `e_area1=165.3` (대지 50평 이상)
+   - 법원: 서울 1010·1110·1210·1310·1410, 인천 1610, 부천지원 1611, 수원 1710, 성남지원 1711 (성남·하남), 안양지원 1715 (과천)
+   - 목록 행에는 법원 이름이 없어 법원별로 검색합니다. 숨겨진 가짜 행이 섞일 수 있어 화면에 보이는 행만 읽습니다.
+3. 읽은 행을 정리하고 서비스 지역(서울, 인천, 경기 수원·성남·하남·부천·과천)만 남깁니다.
+   ```bash
+   python3 scripts/auctions-parse.py villa <raw 폴더> data/auctions/villa.json
+   python3 scripts/auctions-parse.py rebuild <raw 폴더> data/auctions/rebuild.json
+   ```
+4. 좌표를 붙여 저장합니다 (이미 좌표가 있는 물건은 다시 찾지 않음).
+   ```bash
+   npm run auctions:import -- --kind villa --file data/auctions/villa.json
+   npm run auctions:import -- --kind rebuild --file data/auctions/rebuild.json
+   ```
+5. 운영 사이트에는 5분 안에 반영됩니다 (배포 필요 없음).
+
 ## 9. 문제 해결
 
 | 증상 | 원인 | 해결 |

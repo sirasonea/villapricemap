@@ -3,10 +3,13 @@
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import Script from "next/script";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AuctionPanel from "@/components/AuctionPanel";
 import BuildingPanel from "@/components/BuildingPanel";
 import PriceToggle from "@/components/PriceToggle";
 import RegionPanel from "@/components/RegionPanel";
+import { useAuctions } from "@/hooks/useAuctions";
 import { usePriceMode, type PriceMode } from "@/hooks/usePriceMode";
+import { AUCTION_KINDS, type AuctionItem, type AuctionKind } from "@/lib/auctions/types";
 import type { BuildingMarker, RegionBubble } from "@/lib/data/types";
 import { formatPpp, formatPrice } from "@/lib/format";
 import { tilesForBounds, type Bounds } from "@/lib/geo";
@@ -21,6 +24,13 @@ const MARKER_H = 24; // px, marker height incl. gap
 const MARKER_GAP = 4;
 const BUBBLE_W = 96; // px, approximate region bubble size incl. gap
 const BUBBLE_H = 58;
+/** Auction items show up to this level (구 bubbles); as labeled pins up to MARKER_MAX_LEVEL, dots above. */
+const AUCTION_MAX_LEVEL = 8;
+const MAX_AUCTIONS = 600;
+const AUCTION_COLOR: Record<AuctionKind, string> = {
+  villa: "border-red-700 bg-red-600",
+  rebuild: "border-violet-800 bg-violet-600",
+};
 
 interface View {
   level: number;
@@ -95,11 +105,36 @@ function renderBubble(el: HTMLButtonElement, r: RegionBubble, tier: Tier, select
   );
 }
 
-export default function MapView() {
+/** Fill an auction marker: a labeled pin when zoomed in, a dot when zoomed out. */
+function renderAuction(el: HTMLButtonElement, a: AuctionItem, labeled: boolean, selected: boolean) {
+  const color = AUCTION_COLOR[a.kind];
+  el.replaceChildren();
+  if (labeled) {
+    el.className = `-translate-y-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-md ${color} ${
+      selected ? "scale-110 ring-2 ring-zinc-900" : ""
+    }`;
+    el.textContent = `경매 ${a.minPrice != null ? formatPrice(a.minPrice) : a.usage}`;
+  } else {
+    el.className = `block h-3 w-3 rounded-full border-2 border-white shadow ${color.split(" ")[1]} ${
+      selected ? "scale-150 ring-2 ring-zinc-900" : ""
+    }`;
+  }
+  el.setAttribute("aria-label", `경매 ${a.caseNo} ${a.usage} 최저가 ${a.minPrice != null ? formatPrice(a.minPrice) : "-"}`);
+}
+
+export default function MapView({
+  focusAuction = null,
+  onFocusHandled,
+}: {
+  /** An item picked in the 경매검색 list: center on it and open its panel. */
+  focusAuction?: AuctionItem | null;
+  onFocusHandled?: () => void;
+} = {}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
   const overlaysRef = useRef(new Map<string, { overlay: kakao.maps.CustomOverlay; el: HTMLButtonElement }>());
   const bubblesRef = useRef(new Map<string, { overlay: kakao.maps.CustomOverlay; el: HTMLButtonElement }>());
+  const auctionsRef = useRef(new Map<string, { overlay: kakao.maps.CustomOverlay; el: HTMLButtonElement }>());
   const [sdkError, setSdkError] = useState<string | null>(
     KAKAO_KEY ? null : "NEXT_PUBLIC_KAKAO_MAP_KEY 가 설정되지 않았습니다. SETUP.md 를 참고하세요.",
   );
@@ -107,6 +142,10 @@ export default function MapView() {
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedRegion, setSelectedRegion] = useState<RegionBubble | null>(null);
   const [mode, setMode] = usePriceMode();
+  const [selectedAuction, setSelectedAuction] = useState<AuctionItem | null>(null);
+  const [auctionLayers, setAuctionLayers] = useState<Record<AuctionKind, boolean>>({ villa: true, rebuild: true });
+  const villaAuctions = useAuctions("villa");
+  const rebuildAuctions = useAuctions("rebuild");
 
   const showMarkers = view !== null && view.level <= MARKER_MAX_LEVEL;
   const regionLevel = view ? regionLevelFor(view.level) : null;
@@ -189,6 +228,26 @@ export default function MapView() {
     return { shown: out, hidden: inView.length - out.length };
   }, [buildings, view, mode, selected]);
 
+  // Auction items in view (both kinds, per layer toggle).
+  const auctionsInView = useMemo(() => {
+    if (!view || view.level > AUCTION_MAX_LEVEL) return [];
+    const { swLat, swLng, neLat, neLng } = view.bounds;
+    const all = [
+      ...(auctionLayers.villa ? (villaAuctions.data?.items ?? []) : []),
+      ...(auctionLayers.rebuild ? (rebuildAuctions.data?.items ?? []) : []),
+    ];
+    const seen = new Set<string>();
+    return all
+      .filter((a) => {
+        const key = `${a.kind}:${a.id}`;
+        if (seen.has(key) || a.lat == null || a.lng == null) return false;
+        seen.add(key);
+        return a.lat >= swLat && a.lat <= neLat && a.lng! >= swLng && a.lng! <= neLng;
+      })
+      .slice(0, MAX_AUCTIONS);
+  }, [view, auctionLayers, villaAuctions.data, rebuildAuctions.data]);
+  const auctionCount = (villaAuctions.data?.items.length ?? 0) + (rebuildAuctions.data?.items.length ?? 0);
+
   const initMap = useCallback(() => {
     window.kakao.maps.load(() => {
       if (!containerRef.current || mapRef.current) return;
@@ -220,6 +279,7 @@ export default function MapView() {
       window.kakao.maps.event.addListener(map, "click", () => {
         setSelected(null);
         setSelectedRegion(null);
+        setSelectedAuction(null);
       });
       update();
     });
@@ -245,6 +305,7 @@ export default function MapView() {
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           setSelectedRegion(null);
+          setSelectedAuction(null);
           setSelected(b.id);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
@@ -282,6 +343,7 @@ export default function MapView() {
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           setSelected(null);
+          setSelectedAuction(null);
           setSelectedRegion(region);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
@@ -299,6 +361,64 @@ export default function MapView() {
     }
   }, [bubbles, selectedRegion]);
 
+  // Sync auction markers (drawn above trade markers and bubbles).
+  const labeledAuctions = view !== null && view.level <= MARKER_MAX_LEVEL;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const overlays = auctionsRef.current;
+    // The anchor differs between pins and dots, so the style is part of the key (recreated on switch).
+    const keyOf = (a: AuctionItem) => `${a.kind}:${a.id}:${labeledAuctions ? "pin" : "dot"}`;
+    const keep = new Set(auctionsInView.map(keyOf));
+    for (const [k, o] of overlays) {
+      if (!keep.has(k)) {
+        o.overlay.setMap(null);
+        overlays.delete(k);
+      }
+    }
+    for (const a of auctionsInView) {
+      const k = keyOf(a);
+      let o = overlays.get(k);
+      if (!o) {
+        const el = document.createElement("button");
+        el.type = "button";
+        el.addEventListener("click", (e) => {
+          e.stopPropagation();
+          setSelected(null);
+          setSelectedRegion(null);
+          setSelectedAuction(a);
+        });
+        const overlay = new window.kakao.maps.CustomOverlay({
+          position: new window.kakao.maps.LatLng(a.lat!, a.lng!),
+          content: el,
+          yAnchor: labeledAuctions ? 1 : 0.5,
+          clickable: true,
+        });
+        overlay.setMap(map);
+        o = { overlay, el };
+        overlays.set(k, o);
+      }
+      const sel = selectedAuction != null && keyOf(selectedAuction) === k;
+      renderAuction(o.el, a, labeledAuctions, sel);
+      o.overlay.setZIndex(sel ? 30 : 20);
+    }
+  }, [auctionsInView, labeledAuctions, selectedAuction]);
+
+  // An item picked in the 경매검색 list: center on it, make sure its layer is on, open its panel.
+  const mapReady = view !== null;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!focusAuction || !map || !mapReady || focusAuction.lat == null || focusAuction.lng == null) return;
+    map.relayout();
+    map.setLevel(3);
+    map.setCenter(new window.kakao.maps.LatLng(focusAuction.lat, focusAuction.lng));
+    setAuctionLayers((l) => ({ ...l, [focusAuction.kind]: true }));
+    setSelected(null);
+    setSelectedRegion(null);
+    setSelectedAuction(focusAuction);
+    onFocusHandled?.();
+  }, [focusAuction, mapReady, onFocusHandled]);
+
   const zoomIntoRegion = useCallback((region: RegionBubble) => {
     const map = mapRef.current;
     if (!map) return;
@@ -313,7 +433,7 @@ export default function MapView() {
       ? regionsQuery.isError
         ? "지역 데이터를 불러오지 못했습니다"
         : regionsQuery.isSuccess && bubbles.length === 0
-          ? "이 지역에는 아직 데이터가 없습니다"
+          ? "이 지역은 아직 실거래가 데이터가 없습니다"
           : hiddenBubbles > 0
             ? `겹치는 지역 ${hiddenBubbles}곳은 확대하면 보입니다`
             : null
@@ -322,7 +442,7 @@ export default function MapView() {
       : failed
           ? "일부 지역의 데이터를 불러오지 못했습니다"
           : !loading && shown.length === 0
-            ? "이 지역에는 아직 표시할 거래가 없습니다"
+            ? "이 지역은 아직 실거래가 데이터가 없습니다"
             : hidden > 0
               ? `겹치는 건물 ${hidden.toLocaleString("ko-KR")}개는 확대하면 보입니다`
               : null;
@@ -345,9 +465,28 @@ export default function MapView() {
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
         <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md">
-          <h1 className="text-sm font-bold text-zinc-900">빌라 실거래가</h1>
+          <span className="text-xs font-medium text-zinc-500">실거래가</span>
           <PriceToggle mode={mode} onChange={setMode} disabled={!showMarkers} />
         </div>
+        {auctionCount > 0 && (
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md">
+            <span className="mr-1 font-medium text-zinc-500">경매</span>
+            {AUCTION_KINDS.map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={auctionLayers[k]}
+                onClick={() => setAuctionLayers((l) => ({ ...l, [k]: !l[k] }))}
+                className={`flex items-center gap-1 rounded-full px-2 py-1 font-medium ${
+                  auctionLayers[k] ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-100"
+                }`}
+              >
+                <i className={`h-2.5 w-2.5 rounded-full ${AUCTION_COLOR[k].split(" ")[1]}`} />
+                {k === "villa" ? "빌라" : "신축부지"}
+              </button>
+            ))}
+          </div>
+        )}
         {regionLevel && (
           <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs text-zinc-600 shadow">
             <span className="font-medium text-zinc-800" title="색은 화면에 보이는 지역들의 거래량 가중 평균 대비 ±10% 기준">
@@ -363,7 +502,7 @@ export default function MapView() {
         )}
       </div>
 
-      {hint && !selected && !selectedRegion && (
+      {hint && !selected && !selectedRegion && !selectedAuction && (
         <p className="absolute bottom-8 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-900/85 px-4 py-2 text-sm text-white shadow-lg">
           {hint}
         </p>
@@ -373,6 +512,7 @@ export default function MapView() {
         <div className="absolute inset-x-4 top-16 z-20 rounded-md bg-red-50 p-3 text-sm text-red-700 shadow">{sdkError}</div>
       )}
 
+      {selectedAuction && <AuctionPanel item={selectedAuction} onClose={() => setSelectedAuction(null)} />}
       {selected && <BuildingPanel id={selected} onClose={() => setSelected(null)} />}
       {selectedRegion && (
         <RegionPanel

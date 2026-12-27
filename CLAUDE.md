@@ -10,7 +10,7 @@ A Korean web service that shows villa (연립·다세대) actual transaction pri
 
 ## Status
 
-M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is running: as of 2026-12-27, 7 구 are loaded (마포·서대문·은평·양천·강서·영등포·동작), three more per day after that. Vercel is connected and production is https://villapricemap.vercel.app. Filters and search (PRD 3.5/3.6) come after.
+M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is running: as of 2026-12-27, 7 구 are loaded (마포·서대문·은평·양천·강서·영등포·동작), three more per day after that. Vercel is connected and production is https://villapricemap.vercel.app. The 경매검색 tab (옥션원 auction items, also drawn on the map) was added on 2026-12-27. Filters and search (PRD 3.5/3.6) come after.
 
 ## Stack
 
@@ -49,6 +49,14 @@ M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region b
 - Each run (cron or `npm run sync`), within a ~200 s budget: (1) refresh every loaded 구 not refreshed today (KST): last 3 full months + current month; (2) backfill the first incomplete 구 in 12-month chunks, newest first, to 60 months, capped by `SYNC_BACKFILL_MONTHS_PER_DAY` (default 180 ≈ three 구 ≈ 30k writes; was 60 while on Spark). One 구 × 60 months loads in one cron run (~1 min), so the cap, not the 300 s limit, sets the pace. A 구's first chunk includes the current month and counts as its refresh. One 구 is finished before the next starts.
 - State: `sync_state/{sggCd}` (`loadedFrom`, `loadedTo`, `complete`, `refreshedOn`, `lastRun`); `sync_state/_meta` holds a lock (6 min lease) and the daily backfill count. A failed step stops the run; the next run retries.
 - A 구 loaded by hand with `npm run ingest` must be recorded with `npm run sync -- --mark-loaded <sgg> --from YYYYMM --to YYYYMM`, or the sync loads it again. `npm run sync -- --status` shows progress.
+
+## Auctions (경매검색 tab)
+
+- The page has two tabs (`src/components/AppTabs.tsx`): 지도 (MapView, always mounted) and 경매검색 (`AuctionView`, an overlay; `#auction` in the URL opens it). "지도에서 보기" in the list centers the map on the item and opens `AuctionPanel`.
+- Data: 옥션원 (auction1.co.kr) in-progress items, collected on request only by Claude Code through Aside in the owner's logged-in browser (steps in `SETUP.md` 8-6), parsed by `scripts/auctions-parse.py`, geocoded and stored by `npm run auctions:import`. The owner decided to publish them on the public site knowing it may breach 옥션원's terms (2026-12-27). Never type the owner's 옥션원 password.
+- Two kinds (`src/lib/auctions/types.ts`): `villa` (다세대·다가구) and `rebuild` (주택·다가구·근린주택·근린시설 with land ≥ 165.3㎡ = 50평, for teardown and new build). Service area: 서울, 인천, 경기 수원·성남·하남·부천·과천.
+- Storage: `auction_index/{kind}` (meta: `chunks`, `count`, `collectedAt`) + `auction_index/{kind}-{n}` (≤ 800 items each). `GET /api/auctions?kind=` reads them (`'use cache'` + `cacheLife('minutes')`, CDN 5 min), so a re-import shows up without a deploy.
+- Map: red (villa) / violet (rebuild) markers at levels ≤ 8 with on/off chips; labeled with 최저가 at marker levels, dots above.
 
 ## Secrets
 

@@ -11,7 +11,8 @@
     "firestore:deploy": "firebase deploy --only firestore:rules,firestore:indexes",
     "ingest": "node --conditions=react-server --env-file=.env.local --import tsx scripts/ingest.mts",
     "dev-snapshot": "node --conditions=react-server --env-file=.env.local --import tsx scripts/dev-snapshot.mts",
-    "sync": "node --conditions=react-server --env-file=.env.local --import tsx scripts/sync.mts"
+    "sync": "node --conditions=react-server --env-file=.env.local --import tsx scripts/sync.mts",
+    "auctions:import": "node --conditions=react-server --env-file=.env.local --import tsx scripts/auctions-import.mts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

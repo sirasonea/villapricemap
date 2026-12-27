@@ -1,9 +1,9 @@
-import MapView from "@/components/MapView";
+import AppTabs from "@/components/AppTabs";
 
 export default function Home() {
   return (
-    <main className="relative h-dvh w-full overflow-hidden">
-      <MapView />
+    <main className="h-dvh w-full overflow-hidden">
+      <AppTabs />
     </main>
   );
 }
