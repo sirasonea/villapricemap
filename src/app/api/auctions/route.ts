@@ -8,6 +8,6 @@ export async function GET(req: NextRequest) {
   if (!kind || !AUCTION_KINDS.includes(kind)) return Response.json({ error: "invalid kind" }, { status: 400 });
   const list = await getAuctions(kind);
   return Response.json(list, {
-    headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=3600" },
+    headers: { "Cache-Control": "public, max-age=0, s-maxage=300, stale-while-revalidate=3600" },
   });
 }

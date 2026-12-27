@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { area } from "@/components/AuctionPanel";
+import { RiskBadge, area } from "@/components/AuctionPanel";
 import { useAuctions } from "@/hooks/useAuctions";
-import { AUCTION_KINDS, AUCTION_KIND_LABEL, minRate, type AuctionItem, type AuctionKind } from "@/lib/auctions/types";
+import { AUCTION_KINDS, AUCTION_KIND_LABEL, RISK_LABEL, minRate, type AuctionItem, type AuctionKind, type RiskLevel } from "@/lib/auctions/types";
 import { formatDate, formatPrice } from "@/lib/format";
 
 /** "서울 마포구 망원동 …" → "서울 마포구"; "경기 수원시 팔달구 …" → "경기 수원시". */
@@ -17,6 +17,7 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
   const [region, setRegion] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("saleDate");
+  const [risk, setRisk] = useState<RiskLevel | "">("");
   const { data, isPending, error } = useAuctions(kind);
   const items = useMemo(() => data?.items ?? [], [data]);
 
@@ -31,6 +32,7 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
     const out = items.filter(
       (it) =>
         (!region || regionOf(it.address) === region) &&
+        (!risk || it.risk === risk) &&
         (!q || `${it.address} ${it.caseNo} ${it.usage} ${it.status} ${it.note}`.includes(q)),
     );
     const key: Record<Sort, (a: AuctionItem) => number | string> = {
@@ -39,7 +41,7 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
       rate: (a) => minRate(a) ?? Infinity,
     };
     return out.sort((a, b) => (key[sort](a) < key[sort](b) ? -1 : key[sort](a) > key[sort](b) ? 1 : 0));
-  }, [items, region, query, sort]);
+  }, [items, region, query, sort, risk]);
 
   const failCounts = useMemo(() => {
     const newCount = rows.filter((r) => r.failCount === 0).length;
@@ -94,6 +96,19 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
           <option value="minPrice">최저가 낮은 순</option>
           <option value="rate">최저가율 낮은 순</option>
         </select>
+        <select
+          value={risk}
+          onChange={(e) => setRisk(e.target.value as RiskLevel | "")}
+          aria-label="권리분석"
+          className="rounded-md border border-zinc-300 bg-white px-2 py-1.5"
+        >
+          <option value="">권리분석 전체</option>
+          {(["safe", "caution", "danger"] as RiskLevel[]).map((l) => (
+            <option key={l} value={l}>
+              {RISK_LABEL[l]} ({items.filter((it) => it.risk === l).length})
+            </option>
+          ))}
+        </select>
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -116,7 +131,7 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
           <table className="w-full min-w-[64rem] border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10 bg-zinc-100 text-left text-xs text-zinc-600">
               <tr>
-                {["매각기일", "사건번호", "용도", "소재지", "면적 (건물 / 대지)", "감정가", "최저가", "상태", ""].map((h) => (
+                {["매각기일", "사건번호", "용도", "소재지", "면적 (건물 / 대지)", "감정가", "최저가", "상태", "권리분석", ""].map((h) => (
                   <th key={h} className="border-b border-zinc-200 px-3 py-2 font-medium whitespace-nowrap">
                     {h}
                   </th>
@@ -159,10 +174,14 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
                       <span className={it.failCount === 0 ? "text-blue-700" : "text-red-600"}>{it.status}</span>
                     </td>
                     <td className="border-b border-zinc-100 px-3 py-2 whitespace-nowrap">
+                      {it.risk ? <RiskBadge level={it.risk} /> : <span className="text-xs text-zinc-400">-</span>}
+                    </td>
+                    <td className="border-b border-zinc-100 px-3 py-2 whitespace-nowrap">
                       <button
                         type="button"
                         disabled={it.lat == null}
                         onClick={() => onShowOnMap(it)}
+                        title="지도에서 위치와 등기·임차인·권리분석 보기"
                         className="rounded-md border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 disabled:opacity-40"
                       >
                         지도에서 보기

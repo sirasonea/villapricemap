@@ -23,13 +23,13 @@ const raw = JSON.parse(await readFile(values.file, "utf-8")) as RawAuctionItem[]
 const db = adminDb();
 const col = db.collection("auction_index");
 
-// Coordinates we already have.
-const known = new Map<string, { lat: number | null; lng: number | null }>();
+// Coordinates (and 권리분석/토지 results) we already have.
+const known = new Map<string, { lat: number | null; lng: number | null; risk?: AuctionItem["risk"]; land?: AuctionItem["land"] }>();
 for (const k of AUCTION_KINDS) {
   const meta = (await col.doc(k).get()).data();
   for (let i = 0; i < ((meta?.chunks as number) ?? 0); i++) {
     for (const it of ((await col.doc(`${k}-${i}`).get()).data()?.items as AuctionItem[]) ?? []) {
-      if (it.lat != null) known.set(it.productId, { lat: it.lat, lng: it.lng });
+      if (it.lat != null) known.set(it.productId, { lat: it.lat, lng: it.lng, risk: it.risk, land: it.land });
     }
   }
 }
@@ -64,7 +64,10 @@ const items: AuctionItem[] = await pool(raw, 3, async (r) => {
     geo = await geocode(r.address);
     if (geo.lat == null) failed.push(r.address);
   }
-  return { ...r, id: r.productId, kind, url: auctionUrl(r.productId), lat: geo.lat, lng: geo.lng };
+  const item: AuctionItem = { ...r, id: r.productId, kind, url: auctionUrl(r.productId), lat: geo.lat, lng: geo.lng };
+  if (geo.risk) item.risk = geo.risk;
+  if (geo.land) item.land = geo.land;
+  return item;
 });
 items.sort((a, b) => (a.saleDate ?? "9999").localeCompare(b.saleDate ?? "9999") || a.id.localeCompare(b.id));
 
