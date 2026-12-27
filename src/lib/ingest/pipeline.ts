@@ -4,7 +4,7 @@ import { geohashForLocation } from "geofire-common";
 import { fetchRhTrades } from "@/lib/datagokr";
 import { adminDb } from "@/lib/firebase/admin";
 import { searchAddress, type KakaoAddressDoc } from "@/lib/kakao";
-import { SIDO_NAMES, sidoRegionCode, sigunguRegionCode, type RegionLevel } from "@/lib/regions";
+import { SIDO_NAMES, SYNC_TARGET_NAMES, sidoRegionCode, sigunguRegionCode, type RegionLevel } from "@/lib/regions";
 import { normalizeItem, type Trade } from "./normalize";
 import { lastMonth, monthRange, ymShift } from "./months";
 import { computeStats } from "./stats";
@@ -84,8 +84,11 @@ interface BuildingGeo {
 export async function geocodeBuilding(t: Trade): Promise<{ geo: BuildingGeo; dong: DongInfo } | null> {
   if (!t.jibun) return null;
   const sido = SIDO_NAMES[t.sggCd.slice(0, 2)] ?? "";
-  const docs = await searchAddress(`${sido} ${t.umdNm} ${t.jibun}`);
-  const doc = docs.find((d) => d.address?.b_code.startsWith(t.sggCd));
+  // The 시군구 name disambiguates 동 names shared by several cities (경기도 has more than one 중동).
+  const sgg = SYNC_TARGET_NAMES[t.sggCd];
+  const match = (docs: KakaoAddressDoc[]) => docs.find((d) => d.address?.b_code.startsWith(t.sggCd));
+  let doc = sgg ? match(await searchAddress(`${sido} ${sgg} ${t.umdNm} ${t.jibun}`)) : undefined;
+  if (!doc) doc = match(await searchAddress(`${sido} ${t.umdNm} ${t.jibun}`));
   if (!doc?.address) return null;
   return {
     geo: { lat: Number(doc.y), lng: Number(doc.x), addressName: doc.address_name, dongCode: doc.address.b_code },
