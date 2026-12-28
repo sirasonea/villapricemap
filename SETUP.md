@@ -380,7 +380,8 @@ curl -G "https://apis.data.go.kr/1613000/RTMSDataSvcRHTrade2/getRTMSDataSvcRHTra
 1. **[앱] → [플랫폼 키] → [JavaScript 키] → JavaScript SDK 도메인**
 2. 아래 주소를 등록 (최대 10개, http/https 구분 없이 하나로 적용):
    - `http://localhost:3001` (로컬 개발)
-   - Vercel 운영 도메인 (8단계 후 추가, 예: `https://villapricemap.vercel.app`)
+   - Vercel 운영 도메인 (8단계 후 추가): `https://villazip.net` (대표 주소), `https://villapricemap.vercel.app`
+   - `www.villazip.net` 은 Vercel 이 `villazip.net` 으로 308 리다이렉트하므로 등록하지 않아도 됩니다.
    - 필요하면 프리뷰 도메인
 3. 저장
 
@@ -519,8 +520,8 @@ Project → **Settings → Environment Variables**
 
 ### 8-3. 배포 확인과 도메인 등록
 
-1. 배포가 끝나면 **Visit** → 운영 주소 확인. 이 프로젝트는 `https://villapricemap.vercel.app` (Project → Settings → Domains 에서 확인/변경)
-2. 이 주소를 **카카오 JavaScript SDK 도메인** 에 추가 ([5-3](#5-3-javascript-sdk-도메인-등록-필수))
+1. 배포가 끝나면 **Visit** → 운영 주소 확인. 이 프로젝트는 `https://villazip.net` (대표 주소, Vercel Domains 에서 구입, DNS 는 Vercel 이 관리) 과 `https://villapricemap.vercel.app`. `www.villazip.net` 은 `villazip.net` 으로 308 리다이렉트 (Project → Settings → Domains 에서 확인/변경)
+2. 이 주소들을 **카카오 JavaScript SDK 도메인** 에 추가 ([5-3](#5-3-javascript-sdk-도메인-등록-필수))
 3. 운영 주소에서 지도가 보이는지 확인
    - 미리보기(Preview) 배포 주소(`villapricemap-xxxx.vercel.app`)는 카카오에 등록되지 않아 지도가 뜨지 않습니다. 필요하면 그 주소도 추가하세요.
    - 첫 배포 때 Vercel이 **2단계 인증 설정 안내**와 **이메일 본인 확인(6자리 코드)** 을 요구할 수 있습니다. 둘 다 계정 주인이 직접 처리합니다.
