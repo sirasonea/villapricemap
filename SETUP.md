@@ -20,6 +20,7 @@
 8. [Vercel 배포 (GitHub 푸시 → 자동 배포)](#8-vercel-배포-github-푸시--자동-배포)
 9. [문제 해결](#9-문제-해결)
 10. [보안 체크리스트](#10-보안-체크리스트)
+11. [로그인 · 회원 관리](#11-로그인--회원-관리)
 
 ---
 
@@ -62,6 +63,7 @@
 | `FIREBASE_ADMIN_CLIENT_EMAIL` | 서비스 계정 키 JSON의 `client_email` | 서버 전용 | [3](#3-firebase-firestore-데이터베이스) |
 | `FIREBASE_ADMIN_PRIVATE_KEY` | 서비스 계정 키 JSON의 `private_key` | 서버 전용 (가장 민감) | [3](#3-firebase-firestore-데이터베이스) |
 | `NEXT_PUBLIC_FIREBASE_*` (6개) | Firebase 웹 앱 등록 설정값 | 브라우저 노출 가능 | [3-5](#3-5-선택-웹-앱-등록-로그인-기능용-p2) (선택, P2) |
+| `AUTH_SECRET`, `ADMIN_EMAILS`, `*_LOGIN_CLIENT_*` | 로그인·회원 관리 | 서버 전용 | [11](#11-로그인--회원-관리) |
 | `CRON_SECRET` | 직접 생성한 임의 문자열 | 서버 전용 | [6](#6-cron_secret-만들기) |
 | `SYNC_BACKFILL_MONTHS_PER_DAY` | (선택) 자동 수집이 하루에 새로 적재할 시군구-개월 수, 기본 180 (= 하루 3개 구) | 서버 전용 | [8-5](#8-5-cron-확인) |
 | `DEV_DATA_FILE` | (선택, 개발 전용) 지도 데이터를 Firestore 대신 읽을 로컬 스냅샷 경로 | 서버 전용, 운영에서는 무시 | [7](#7-로컬에서-동작-확인) |
@@ -510,6 +512,7 @@ Project → **Settings → Environment Variables**
 | `FIREBASE_ADMIN_CLIENT_EMAIL` | ✔ | ✔ | ✔ |
 | `FIREBASE_ADMIN_PRIVATE_KEY` | ✔ | ✔ | ✔ |
 | `CRON_SECRET` | ✔ | | |
+| `AUTH_SECRET`, `ADMIN_EMAILS`, `*_LOGIN_CLIENT_*` | ✔ | | |
 | `NEXT_PUBLIC_FIREBASE_*` (P2) | ✔ | ✔ | ✔ |
 
 - 팁: `.env.local` 내용을 통째로 복사해 입력란에 **붙여넣기** 하면 여러 개가 한 번에 등록됩니다.
@@ -622,6 +625,44 @@ git add -A && git commit -m "feat: ..." && git push origin main
   - 공공데이터포털: 마이페이지에서 인증키 재발급
   - Firebase: 서비스 계정 키 삭제 후 새로 발급 ([3-3](#3-3-서비스-계정-키-발급-서버용-admin-sdk))
   - 재발급 후 `.env.local` 과 Vercel 환경 변수 모두 교체 → 재배포
+
+---
+
+## 11. 로그인 · 회원 관리
+
+회원만 쓸 수 있습니다. 가입하면 3일(72시간) 동안 바로 쓰고, 그 뒤에는 관리자가 승인한 회원만 씁니다. 관리 화면은 `/admin` 입니다.
+
+⚠️ **아래 값을 Vercel 에 넣기 전에 배포하지 마세요.** 관리자도 들어갈 수 없게 됩니다. 최소한 `AUTH_SECRET`, `ADMIN_EMAILS`, 구글 키 2개가 있어야 합니다.
+
+| 변수 | 값 |
+|---|---|
+| `AUTH_SECRET` | `openssl rand -hex 32` 결과. 로컬과 운영에 서로 다른 값을 쓴다 |
+| `ADMIN_EMAILS` | 관리자 이메일 (쉼표로 여러 개). 구글이나 카카오가 인증한 이메일만 인정 |
+| `GOOGLE_LOGIN_CLIENT_ID` / `_SECRET` | 11-1 |
+| `KAKAO_LOGIN_CLIENT_SECRET` | 11-2 (`KAKAO_LOGIN_CLIENT_ID` 는 비우면 `KAKAO_REST_API_KEY` 를 씀) |
+| `NAVER_LOGIN_CLIENT_ID` / `_SECRET` | 11-3 |
+
+세 곳 모두 콜백(리디렉션) 주소를 등록합니다. `{제공자}` 는 `google`, `kakao`, `naver` 입니다. 도메인을 바꾸면 새 주소도 추가합니다.
+- `http://localhost:3001/api/auth/{제공자}/callback`
+- `https://villazip.net/api/auth/{제공자}/callback`
+
+### 11-1. 구글
+1. https://console.cloud.google.com/auth/overview?project=villapricemap 에서 앱 이름과 지원 이메일을 넣고 대상은 **외부** 로 만듭니다.
+2. **클라이언트 → 클라이언트 만들기 → 웹 애플리케이션**, "승인된 리디렉션 URI" 에 위 주소 2개를 넣고 ID 와 보안 비밀번호를 복사합니다.
+3. **대상 → 앱 게시** 를 누릅니다. 게시하지 않으면 등록한 테스트 사용자만 로그인됩니다.
+4. 카카오톡 안에서 연 화면에서는 구글이 로그인을 막습니다. 일반 브라우저로 열거나 카카오·네이버로 로그인합니다.
+
+### 11-2. 카카오
+1. https://developers.kakao.com/console/app 에서 이 서비스가 쓰는 앱 → **카카오 로그인 → 사용 설정 ON**
+2. **앱 → 플랫폼 키 → REST API 키** 에서 카카오 로그인 리다이렉트 URI 2개를 등록하고, 클라이언트 시크릿을 복사합니다.
+3. **카카오 로그인 → 동의항목**: 닉네임을 켭니다. 이메일은 비즈 앱에서만 받을 수 있으며 없어도 로그인됩니다.
+
+### 11-3. 네이버
+1. https://developers.naver.com/apps/#/register → 사용 API **네이버 로그인**, 이름과 이메일 선택
+2. 환경 **PC 웹**, 서비스 URL `https://villazip.net`, Callback URL 2개를 넣고 Client ID 와 Secret 을 복사합니다.
+3. 검수 전에는 등록한 멤버만 로그인됩니다. 다른 사람도 쓰려면 **네이버 로그인 검수** 를 신청합니다.
+
+✅ **확인**: 키를 넣고 `npm run dev` 재시작 → 관리자 이메일의 구글 계정으로 로그인 → 상단에 **회원 관리** 가 보인다.
 
 ---
 

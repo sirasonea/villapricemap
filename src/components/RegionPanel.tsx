@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/apiFetch";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -39,7 +40,7 @@ function avgOf(months: Month[]): number | null {
 }
 
 async function fetchTrend(code: string): Promise<RegionTrend> {
-  const res = await fetch(`/api/regions/${code}`);
+  const res = await apiFetch(`/api/regions/${code}`);
   if (!res.ok) throw new Error(`지역 추이를 불러오지 못했습니다 (${res.status})`);
   return res.json();
 }

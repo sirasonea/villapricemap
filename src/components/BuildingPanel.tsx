@@ -1,12 +1,13 @@
 "use client";
 
+import { apiFetch } from "@/lib/apiFetch";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { BuildingDetail } from "@/lib/data/types";
 import { formatDate, formatPpp, formatPrice, toPyeong } from "@/lib/format";
 
 async function fetchBuilding(id: string): Promise<BuildingDetail> {
-  const res = await fetch(`/api/buildings/${id}`);
+  const res = await apiFetch(`/api/buildings/${id}`);
   if (!res.ok) throw new Error(`건물 정보를 불러오지 못했습니다 (${res.status})`);
   return res.json();
 }

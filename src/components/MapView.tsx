@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/apiFetch";
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import Script from "next/script";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -154,7 +155,7 @@ export default function MapView({
     queryKey: ["regions", regionLevel],
     enabled: regionLevel !== null,
     queryFn: async (): Promise<RegionBubble[]> => {
-      const res = await fetch(`/api/regions?level=${regionLevel}`);
+      const res = await apiFetch(`/api/regions?level=${regionLevel}`);
       if (!res.ok) throw new Error(`regions: ${res.status}`);
       return (await res.json()).regions;
     },
@@ -190,7 +191,7 @@ export default function MapView({
     queries: tiles.map((tile) => ({
       queryKey: ["tile", tile],
       queryFn: async (): Promise<TileResponse> => {
-        const res = await fetch(`/api/tiles/${tile}`);
+        const res = await apiFetch(`/api/tiles/${tile}`);
         if (!res.ok) throw new Error(`tile ${tile}: ${res.status}`);
         return res.json();
       },

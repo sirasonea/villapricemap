@@ -8,6 +8,7 @@
     "start": "next start -p 3001",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
+    "test": "node --conditions=react-server --import tsx --test src/lib/auth/auth.test.ts",
     "firestore:deploy": "firebase deploy --only firestore:rules,firestore:indexes",
     "ingest": "node --conditions=react-server --env-file=.env.local --import tsx scripts/ingest.mts",
     "dev-snapshot": "node --conditions=react-server --env-file=.env.local --import tsx scripts/dev-snapshot.mts",

@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/lib/apiFetch";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
@@ -52,7 +53,7 @@ function DetailSections({ productId }: { productId: string }) {
     staleTime: 5 * 60 * 1000,
     retry: false,
     queryFn: async (): Promise<AuctionDetail | null> => {
-      const res = await fetch(`/api/auctions/${productId}`);
+      const res = await apiFetch(`/api/auctions/${productId}`);
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`상세 정보를 불러오지 못했습니다 (${res.status})`);
       return res.json();

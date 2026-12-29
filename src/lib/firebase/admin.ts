@@ -3,7 +3,9 @@ import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/a
 import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { requireEnv } from "@/lib/env";
 
-let db: Firestore | undefined;
+// Pages and API routes are bundled separately, so each gets its own copy of this module, while
+// firebase-admin is shared. Keep the instance on globalThis: settings() may run only once.
+const shared = globalThis as typeof globalThis & { __vmFirestore?: Firestore };
 
 function adminApp(): App {
   if (getApps().length) return getApp();
@@ -19,9 +21,10 @@ function adminApp(): App {
 
 /** Firestore through the Admin SDK (bypasses security rules — server only). */
 export function adminDb(): Firestore {
-  if (!db) {
-    db = getFirestore(adminApp());
+  if (!shared.__vmFirestore) {
+    const db = getFirestore(adminApp());
     db.settings({ ignoreUndefinedProperties: true });
+    shared.__vmFirestore = db;
   }
-  return db;
+  return shared.__vmFirestore;
 }
