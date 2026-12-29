@@ -639,7 +639,7 @@ git add -A && git commit -m "feat: ..." && git push origin main
 | `AUTH_SECRET` | `openssl rand -hex 32` 결과. 로컬과 운영에 서로 다른 값을 쓴다 |
 | `ADMIN_EMAILS` | 관리자 이메일 (쉼표로 여러 개). 구글이나 카카오가 인증한 이메일만 인정 |
 | `GOOGLE_LOGIN_CLIENT_ID` / `_SECRET` | 11-1 |
-| `KAKAO_LOGIN_CLIENT_SECRET` | 11-2 (`KAKAO_LOGIN_CLIENT_ID` 는 비우면 `KAKAO_REST_API_KEY` 를 씀) |
+| `KAKAO_LOGIN_CLIENT_ID` / `_SECRET` | 11-2 (빌라잡이 앱의 REST API 키와 시크릿. ID 를 비우면 지도용 `KAKAO_REST_API_KEY` 가 쓰여 시크릿과 맞지 않음) |
 | `NAVER_LOGIN_CLIENT_ID` / `_SECRET` | 11-3 |
 
 세 곳 모두 콜백(리디렉션) 주소를 등록합니다. `{제공자}` 는 `google`, `kakao`, `naver` 입니다. 도메인을 바꾸면 새 주소도 추가합니다.
@@ -653,8 +653,8 @@ git add -A && git commit -m "feat: ..." && git push origin main
 4. 카카오톡 안에서 연 화면에서는 구글이 로그인을 막습니다. 일반 브라우저로 열거나 카카오·네이버로 로그인합니다.
 
 ### 11-2. 카카오
-1. https://developers.kakao.com/console/app 에서 이 서비스가 쓰는 앱 → **카카오 로그인 → 사용 설정 ON**
-2. **앱 → 플랫폼 키 → REST API 키** 에서 카카오 로그인 리다이렉트 URI 2개를 등록하고, 클라이언트 시크릿을 복사합니다.
+1. https://developers.kakao.com/console/app 에서 **빌라잡이** 앱(ID 1703267, 지도에 쓰는 "실거래가 지도" 앱과 다름) → **카카오 로그인 → 사용 설정 ON**. 앱을 바꾸면 회원 번호가 달라져 카카오 회원이 모두 새로 가입하게 되므로 바꾸지 않습니다.
+2. **앱 → 플랫폼 키 → REST API 키** 에서 카카오 로그인 리다이렉트 URI 2개를 등록하고, REST API 키와 카카오 로그인용 클라이언트 시크릿을 복사합니다.
 3. **카카오 로그인 → 동의항목**: 닉네임을 켭니다. 이메일은 비즈 앱에서만 받을 수 있으며 없어도 로그인됩니다.
 
 ### 11-3. 네이버
