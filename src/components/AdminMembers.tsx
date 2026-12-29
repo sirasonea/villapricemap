@@ -21,7 +21,7 @@ type Filter = (typeof FILTERS)[number];
 const day = (ms: number) =>
   new Date(ms).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
 
-/** 관리자 화면: 회원 목록, 승인, 퇴출, 복구. */
+/** 관리자 화면: 회원 목록, 승인, 퇴출, 복구, 완전 삭제. */
 export default function AdminMembers() {
   const qc = useQueryClient();
   const [filter, setFilter] = useState<Filter>("all");
@@ -37,12 +37,13 @@ export default function AdminMembers() {
     },
   });
   const change = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: "approved" | "removed" }) => {
-      const res = await apiFetch(`/api/admin/users/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
+    mutationFn: async ({ id, status }: { id: string; status: "approved" | "removed" | "deleted" }) => {
+      const res = await apiFetch(
+        `/api/admin/users/${id}`,
+        status === "deleted"
+          ? { method: "DELETE" }
+          : { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) },
+      );
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `변경하지 못했습니다 (${res.status})`);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ["adminMembers"] }),
@@ -58,6 +59,10 @@ export default function AdminMembers() {
     if (window.confirm(`${r.name} 님을 퇴출할까요? 바로 이용이 막히며, 나중에 복구할 수 있습니다.`)) {
       change.mutate({ id: r.id, status: "removed" });
     }
+  };
+  const erase = (r: MemberRow) => {
+    const text = `${r.name} 님의 회원 정보를 완전히 삭제할까요?\n\n되돌릴 수 없습니다. 같은 계정으로 다시 가입하면 3일 체험이 새로 시작됩니다. 이용만 막으려면 "퇴출"을 쓰세요.`;
+    if (window.confirm(text)) change.mutate({ id: r.id, status: "deleted" });
   };
   const btn = "rounded-lg px-3 py-1.5 text-sm font-medium disabled:opacity-50";
 
@@ -116,7 +121,7 @@ export default function AdminMembers() {
                 <span className="block text-sky-700">체험 {remaining(r.trialEndsAt - dataUpdatedAt)} 남음</span>
               )}
             </p>
-            <div className="flex w-36 gap-2 sm:justify-end">
+            <div className="flex w-44 gap-1 sm:justify-end">
               {(r.access === "trial" || r.access === "expired" || r.access === "removed") && (
                 <button
                   type="button"
@@ -130,6 +135,17 @@ export default function AdminMembers() {
               {r.access !== "admin" && r.access !== "removed" && (
                 <button type="button" disabled={change.isPending} onClick={() => remove(r)} className={`${btn} border border-red-200 text-red-700`}>
                   퇴출
+                </button>
+              )}
+              {r.access !== "admin" && (
+                <button
+                  type="button"
+                  disabled={change.isPending}
+                  onClick={() => erase(r)}
+                  aria-label={`${r.name} 회원 정보 완전 삭제`}
+                  className={`${btn} text-zinc-500 hover:bg-zinc-100 hover:text-red-700`}
+                >
+                  삭제
                 </button>
               )}
             </div>

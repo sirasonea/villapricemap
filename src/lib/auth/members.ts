@@ -49,3 +49,8 @@ export async function listMembers(): Promise<MemberRow[]> {
 export async function setMemberStatus(id: string, status: MemberStatus): Promise<void> {
   await col().doc(id).update({ status, statusChangedAt: Date.now() });
 }
+
+/** Erase the member's data for good (개인정보 삭제 요청). The same account may then sign up again with a new trial. */
+export async function deleteMember(id: string): Promise<void> {
+  await col().doc(id).delete();
+}

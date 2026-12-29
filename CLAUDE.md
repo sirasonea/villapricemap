@@ -69,6 +69,7 @@ M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region b
 - Session: signed httpOnly cookie holding only the member id (30 days); rights are read from Firestore on each request, remembered 30 s per server instance (`src/lib/auth/session.ts`), so a removal takes effect within 30 s.
 - **Every data API route must start with `denyUnlessMember()`** (admin routes: `denyUnlessAdmin()`) and answer with `PRIVATE` headers (`private, no-store`). Never put `public`/`s-maxage` on them: the CDN would serve the data to anyone. Client code calls them through `apiFetch`.
 - `/privacy` (개인정보처리방침) is public and names the owner as contact (owner's choice 2026-12-29). Update it whenever the stored member fields, cookies or outside processors change.
+- Erasing (`DELETE /api/admin/users/{id}`, 삭제 button in `/admin`) deletes the document for good, for 개인정보 삭제 requests; the same account can then sign up again with a new trial.
 - Admin: `/admin` (회원 관리). Admins are the emails in `ADMIN_EMAILS`, counted only when Google or Kakao says the email is verified; Naver logins can never be admin.
 - Never deploy this without `AUTH_SECRET`, `ADMIN_EMAILS` and the Google keys in Vercel: nobody, including the owner, could get in.
 
