@@ -122,8 +122,9 @@ export async function getSite(pnu: string, lat: number, lng: number): Promise<Pi
   ]);
   const land = parseLand(uses.rows, chars.rows);
   const landState: SourceState = land ? "ok" : [uses.state, chars.state].find((s) => s !== "empty") ?? "empty";
-  const sources = { land: landState, district: plans.state, building: titles.state };
-  if (Object.values(sources).some((s) => s === "error" || s === "nokey") || uses.state === "error" || chars.state === "error") cacheLife("minutes");
+  const building = parseBuilding(titles.rows, recaps.rows);
+  const sources = { land: landState, district: plans.state, building: building ? ("ok" as const) : titles.state };
+  if (Object.values(sources).some((s) => s === "error" || s === "nokey") || [uses, chars, titles, recaps].some((r) => r.state === "error")) cacheLife("minutes");
   else cacheLife("days");
-  return { land, districtPlans: plans.names, building: parseBuilding(titles.rows, recaps.rows), sources };
+  return { land, districtPlans: plans.names, building, sources };
 }

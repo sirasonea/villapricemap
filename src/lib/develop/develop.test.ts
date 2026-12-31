@@ -96,4 +96,26 @@ test("토지·건축물 자료 해석", () => {
   assert.equal(b.bcr, 55);
   assert.equal(b.approvedOn, "1995-03-01");
   assert.equal(parseBuilding([], []), null);
+  // 총괄표제부만 있는 필지
+  const r = parseBuilding([], [{ platArea: "21677.4", totArea: "40420", vlRatEstmTotArea: "23383.57", vlRat: "107.87", totPkngCnt: "451", mainPurpsCdNm: "업무시설" }])!;
+  assert.equal(r.far, 107.87);
+  assert.equal(r.parking, 451);
+  assert.equal(r.floorsUp, 0);
+  // 대장의 대지면적이 0 인 옛 건물: 용적률은 비우되 산정 연면적은 남긴다
+  const o = parseBuilding([{ platArea: "0", totArea: "329.33", vlRatEstmTotArea: "244.97", vlRat: "0" }], [])!;
+  assert.equal(o.far, null);
+  assert.equal(o.farArea, 244.97);
+});
+
+test("토지특성 실제 응답: 지원하지 않는 용도지역, 지정되지않음, 최고높이 제한", () => {
+  const c = { stdrYear: "2026", stdrMt: "01", lndcgrCodeNm: "대", lndpclAr: "21677.4", prposArea2Nm: "지정되지않음", tpgrphFrmCodeNm: "지정되지않음", pblntfPclnd: "5799000" };
+  const center = parseLand([], [{ ...c, prposArea1Nm: "중심상업지역", roadSideCodeNm: "광대소각" }])!;
+  assert.deepEqual(center.zones, []);
+  assert.equal(center.otherZone, "중심상업지역");
+  assert.equal(center.roadWidth, 25);
+  assert.equal(center.shape, null);
+  const second = parseLand([], [{ ...c, prposArea1Nm: "제2종일반주거지역", roadSideCodeNm: "지정되지않음" }])!;
+  assert.equal(second.otherZone, null);
+  assert.equal(second.road, null);
+  assert.equal(siteFlags(["가로구역별 최고높이 제한지역"], []).length, 1);
 });

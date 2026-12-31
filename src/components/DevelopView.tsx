@@ -245,7 +245,10 @@ export default function DevelopView({ request }: { request: DevelopRequest }) {
   const shown = rows.find((r) => r.use === picked && r.mass) ?? best ?? rows.find((r) => r.mass) ?? null;
 
   // ── 기존 건물 ──
-  const farGuess = b?.far == null && totalArea && landArea ? Math.round((totalArea / landArea) * 1000) / 10 : null;
+  // 대장의 용적률 산정 연면적(지하 제외)이 있으면 그것으로, 없으면 전체 연면적으로 어림한다.
+  const farArea = edits.totalArea === undefined ? (b?.farArea ?? null) : null;
+  const farBase = farArea ?? totalArea;
+  const farGuess = b?.far == null && farBase && landArea ? Math.round((farBase / landArea) * 1000) / 10 : null;
   const existing: Existing | null = totalArea
     ? {
         totalArea,
@@ -267,6 +270,8 @@ export default function DevelopView({ request }: { request: DevelopRequest }) {
   const flags = [
     ...(/외\s*\d+\s*(필지|건)/.test(query) ? ["여러 필지로 된 땅입니다. 건축물대장과 지구단위계획은 첫 필지만 찾아본 결과입니다."] : []),
     ...siteFlags(uniqueUses, s?.districtPlans ?? []),
+    ...(s?.land?.jimok && /도로|철도|하천|구거/.test(s.land.jimok) ? [`지목이 ${s.land.jimok}인 땅입니다. 그대로는 건물을 지을 수 없을 가능성이 큽니다.`] : []),
+    ...(!item && b?.platArea && s?.land?.area && b.platArea > s.land.area * 1.1 ? [`기존 건물이 여러 필지에 걸쳐 있는 것으로 보입니다(대장 대지면적 ${num(b.platArea, 1)}㎡, 이 필지 ${num(s.land.area, 1)}㎡). 함께 개발한다면 대지면적과 땅값을 전체로 고치세요.`] : []),
     ...inZone.map((z) => `${REDEV_CATEGORY_LABEL[z.category]} 구역 "${z.name}" 안에 있습니다 (${REDEV_STAGE_LABEL[z.stage]}). 건축허가가 제한될 수 있으니 구청에 먼저 확인하세요.`),
     ...(item?.land?.blindLot || s?.land?.blindLot ? ["도로에 접하지 않은 맹지입니다. 건축허가를 받으려면 폭 4m 이상 도로를 확보해야 합니다."] : []),
     ...(roadWidth != null && roadWidth < 4 ? [`접한 도로가 약 ${roadWidth}m로 4m보다 좁아 건축선을 물려야 할 수 있습니다. 대지가 줄어듭니다.`] : []),
@@ -332,7 +337,7 @@ export default function DevelopView({ request }: { request: DevelopRequest }) {
                 <label className="flex items-center gap-1.5"><input type="checkbox" checked={edits.basement ?? true} onChange={(e) => edit({ basement: e.target.checked })} />상가·사무실·호텔에 지하 1층 만들기</label>
               </div>
               {!item && edits.landPrice === undefined && guessPrice && <p className="mt-2 text-xs text-amber-700">땅값은 공시지가의 {OFFICIAL_PRICE_MULTIPLE}배로 어림한 값입니다. 실제 매매가로 고치세요.</p>}
-              {farGuess != null && edits.far === undefined && <p className="mt-2 text-xs text-amber-700">기존 용적률은 연면적 ÷ 대지면적으로 어림한 값입니다. 지하층이 있으면 실제보다 높게 나옵니다.</p>}
+              {farGuess != null && edits.far === undefined && <p className="mt-2 text-xs text-amber-700">{farArea ? "대장에 용적률이 비어 있어 용적률 산정 연면적 ÷ 대지면적으로 계산했습니다." : "기존 용적률은 연면적 ÷ 대지면적으로 어림한 값입니다. 지하층이 있으면 실제보다 높게 나옵니다."}</p>}
 
               <dl className="mt-4 divide-y divide-zinc-100 border-y border-zinc-200 text-sm">
                 <div className="gap-4 py-2.5 sm:flex">
@@ -356,7 +361,7 @@ export default function DevelopView({ request }: { request: DevelopRequest }) {
                   <dd className="text-zinc-700">
                     {b ? (
                       <>
-                        {b.mainUse} · {b.structure ?? "구조 미상"} · 지상 {b.floorsUp}층{b.floorsDown ? `, 지하 ${b.floorsDown}층` : ""} · 연면적 {sqm(b.totalArea)}
+                        {b.mainUse} · {b.structure ?? "구조 미상"} · 지상 {b.floorsUp || "?"}층{b.floorsDown ? `, 지하 ${b.floorsDown}층` : ""} · 연면적 {sqm(b.totalArea)}
                         <span className="block text-xs text-zinc-500">
                           사용승인 {b.approvedOn ? formatDate(b.approvedOn) : "미상"} · 건폐율 {b.bcr ?? "-"}% · 용적률 {b.far ?? "-"}% · 주차 {b.parking}대 · 승강기 {b.elevators}대{b.count > 1 ? ` · ${b.count}개 동` : ""}. 위반건축물인지는 이 자료로 알 수 없습니다.
                         </span>
@@ -373,7 +378,13 @@ export default function DevelopView({ request }: { request: DevelopRequest }) {
               )}
             </Block>
 
-            {!input && <p className="mt-6 text-sm text-red-600">용도지역과 대지면적을 넣으면 계산을 시작합니다.</p>}
+            {!input && (
+              <p className="mt-6 text-sm text-red-600">
+                {!zone && s?.land?.otherZone
+                  ? `이 땅은 ${s.land.otherZone}입니다. 이 용도지역의 건축 기준은 아직 넣지 않아 계산할 수 없습니다. 위에서 다른 용도지역을 고르면 참고용 숫자만 나옵니다.`
+                  : "용도지역과 대지면적을 넣으면 계산을 시작합니다."}
+              </p>
+            )}
             {input && (
               <>
                 <Block

@@ -11,6 +11,8 @@ export interface LandInfo {
   jimok: string | null;
   area: number | null;
   zones: string[];
+  /** 조례 기준을 넣지 않아 계산하지 못하는 용도지역 이름 (중심상업지역, 보전관리지역 …) */
+  otherZone: string | null;
   /** 지역·지구 전체 이름 */
   uses: string[];
   /** 도로접면 (소로한면 …) */
@@ -62,6 +64,8 @@ export interface SiteInfo {
 
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
+/** 토지특성은 값이 없으면 "지정되지않음"을 준다. */
+const known = (v: unknown) => (/^지정되지\s*않음$/.test(str(v)) ? "" : str(v)) || null;
 /** 0 은 대장에서 "값 없음"으로 쓰인다. */
 const pos = (v: unknown) => {
   const n = Number(str(v).replace(/,/g, ""));
@@ -92,15 +96,17 @@ export function parseLand(useRows: Row[], charRows: Row[]): LandInfo | null {
   if (!uses.length && !c) return null;
   const fromUses = uses.filter((u) => !u.endsWith("(저촉)")).flatMap((u) => u.match(ZONE_RE) ?? []);
   const fromChar = [str(c?.prposArea1Nm), str(c?.prposArea2Nm)].flatMap((u) => u.match(ZONE_RE) ?? []);
-  const road = str(c?.roadSideCodeNm) || null;
+  const zones = [...new Set(fromChar.length ? [...fromChar, ...fromUses] : fromUses)];
+  const road = known(c?.roadSideCodeNm);
   const r = roadOf(road ?? "");
   return {
     jimok: str(c?.lndcgrCodeNm) || null,
     area: pos(c?.lndpclAr),
-    zones: [...new Set(fromChar.length ? [...fromChar, ...fromUses] : fromUses)],
+    zones,
+    otherZone: zones.length ? null : known(c?.prposArea1Nm),
     uses, road, roadWidth: r.width, blindLot: r.blind,
-    shape: str(c?.tpgrphFrmCodeNm) || null,
-    slope: str(c?.tpgrphHgCodeNm) || null,
+    shape: known(c?.tpgrphFrmCodeNm),
+    slope: known(c?.tpgrphHgCodeNm),
     price: pos(c?.pblntfPclnd),
     priceYear: str(c?.stdrYear) || null,
   };
@@ -108,8 +114,12 @@ export function parseLand(useRows: Row[], charRows: Row[]): LandInfo | null {
 
 const ymd = (v: unknown) => str(v).replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3");
 
-/** 표제부(동별)와 총괄표제부 → 필지 전체의 건물. 부속건물은 면적에만 더한다. */
-export function parseBuilding(titles: Row[], recaps: Row[]): BuildingInfo | null {
+/**
+ * 표제부(동별)와 총괄표제부 → 필지 전체의 건물. 부속건물은 면적에만 더한다.
+ * 여러 필지에 걸친 단지는 대표 지번에 총괄표제부만 있기도 하다 (수원시청): 그때는 층수를 모른다(0).
+ */
+export function parseBuilding(titleRows: Row[], recaps: Row[]): BuildingInfo | null {
+  const titles = titleRows.length ? titleRows : recaps.slice(0, 1);
   if (!titles.length) return null;
   const area = (r: Row) => pos(r.totArea) ?? 0;
   const main = [...titles].sort((a, b) => area(b) - area(a))[0];
@@ -138,7 +148,7 @@ export function parseBuilding(titles: Row[], recaps: Row[]): BuildingInfo | null
     parking: pos(recap?.totPkngCnt) ?? sum("indrMechUtcnt") + sum("oudrMechUtcnt") + sum("indrAutoUtcnt") + sum("oudrAutoUtcnt"),
     elevators: sum("rideUseElvtCnt"),
     households: sum("hhldCnt") + sum("fmlyCnt"),
-    count: titles.length,
+    count: titleRows.length || (pos(recap?.mainBldCnt) ?? 1),
   };
 }
 
@@ -148,6 +158,8 @@ const FLAGS: [RegExp, string][] = [
   [/개발제한구역/, "개발제한구역이라 신축이 원칙적으로 막혀 있습니다."],
   [/정비구역|재정비촉진지구|정비예정/, "정비구역이나 재정비촉진지구라 건축허가가 제한될 수 있습니다."],
   [/고도지구|최고고도/, "고도지구라 높이가 제한됩니다. 이 계산에는 반영되지 않았습니다."],
+  [/최고높이/, "가로구역별 최고높이 제한지역입니다. 정해진 높이는 구청에서 확인해야 하고, 이 계산에는 반영되지 않았습니다."],
+  [/비행안전/, "비행안전구역이라 높이가 제한되거나 군과 협의가 필요할 수 있습니다. 이 계산에는 반영되지 않았습니다."],
   [/(상대|절대)보호구역|교육환경/, "학교 주변 교육환경보호구역입니다. 숙박시설은 금지되거나 심의가 필요합니다."],
   [/역사문화환경|문화재|문화유산|국가유산/, "국가유산 주변이라 높이와 외관 심의가 필요할 수 있습니다."],
   [/경관지구|경관관리/, "경관 관련 구역이라 높이나 외관이 제한될 수 있습니다."],
