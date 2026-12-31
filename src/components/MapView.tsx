@@ -7,13 +7,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AuctionPanel from "@/components/AuctionPanel";
 import BuildingPanel from "@/components/BuildingPanel";
 import PriceToggle from "@/components/PriceToggle";
+import RedevPanel from "@/components/RedevPanel";
 import RegionPanel from "@/components/RegionPanel";
 import { useAuctions } from "@/hooks/useAuctions";
 import { usePriceMode, type PriceMode } from "@/hooks/usePriceMode";
+import { useRedev } from "@/hooks/useRedev";
+import { REDEV_MAX_LEVEL, useRedevLayer } from "@/hooks/useRedevLayer";
 import { AUCTION_KINDS, type AuctionItem, type AuctionKind } from "@/lib/auctions/types";
 import type { BuildingMarker, RegionBubble } from "@/lib/data/types";
 import { formatPpp, formatPrice } from "@/lib/format";
 import { tilesForBounds, type Bounds } from "@/lib/geo";
+import { REDEV_CATEGORIES, REDEV_CATEGORY_LABEL, REDEV_PHASES, type RedevCategory, type RedevZone } from "@/lib/redev/types";
 import { MARKER_MAX_LEVEL, REGION_LABEL, ZOOM_INTO, regionLevelFor, tierOf, type Tier } from "@/lib/mapLevels";
 
 const KAKAO_KEY = process.env.NEXT_PUBLIC_KAKAO_MAP_KEY;
@@ -33,7 +37,7 @@ const AUCTION_COLOR: Record<AuctionKind, string> = {
   rebuild: "border-violet-800 bg-violet-600",
 };
 
-interface View {
+export interface View {
   level: number;
   bounds: Bounds;
   /** lat/lng → container pixel for this view (captured when the map went idle). */
@@ -145,6 +149,9 @@ export default function MapView({
   const [mode, setMode] = usePriceMode();
   const [selectedAuction, setSelectedAuction] = useState<AuctionItem | null>(null);
   const [auctionLayers, setAuctionLayers] = useState<Record<AuctionKind, boolean>>({ villa: true, rebuild: true });
+  const [redevLayers, setRedevLayers] = useState<Record<RedevCategory, boolean>>({ redevelop: true, rebuild: false, small: false });
+  const [selectedZone, setSelectedZone] = useState<RedevZone | null>(null);
+  const redev = useRedev();
   const villaAuctions = useAuctions("villa");
   const rebuildAuctions = useAuctions("rebuild");
 
@@ -249,6 +256,17 @@ export default function MapView({
   }, [view, auctionLayers, villaAuctions.data, rebuildAuctions.data]);
   const auctionCount = (villaAuctions.data?.items.length ?? 0) + (rebuildAuctions.data?.items.length ?? 0);
 
+  // Kakao also fires the map's own click right after a polygon's, which would close the panel again.
+  const zoneClickAt = useRef(0);
+  const selectZone = useCallback((z: RedevZone) => {
+    zoneClickAt.current = Date.now();
+    setSelected(null);
+    setSelectedRegion(null);
+    setSelectedAuction(null);
+    setSelectedZone(z);
+  }, []);
+  useRedevLayer({ mapRef, view, zones: redev.data?.zones, layers: redevLayers, selectedId: selectedZone?.id ?? null, onSelect: selectZone });
+
   const initMap = useCallback(() => {
     window.kakao.maps.load(() => {
       if (!containerRef.current || mapRef.current) return;
@@ -278,9 +296,11 @@ export default function MapView({
       };
       window.kakao.maps.event.addListener(map, "idle", update);
       window.kakao.maps.event.addListener(map, "click", () => {
+        if (Date.now() - zoneClickAt.current < 100) return;
         setSelected(null);
         setSelectedRegion(null);
         setSelectedAuction(null);
+        setSelectedZone(null);
       });
       update();
     });
@@ -307,6 +327,7 @@ export default function MapView({
           e.stopPropagation();
           setSelectedRegion(null);
           setSelectedAuction(null);
+          setSelectedZone(null);
           setSelected(b.id);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
@@ -345,6 +366,7 @@ export default function MapView({
           e.stopPropagation();
           setSelected(null);
           setSelectedAuction(null);
+          setSelectedZone(null);
           setSelectedRegion(region);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
@@ -387,6 +409,7 @@ export default function MapView({
           e.stopPropagation();
           setSelected(null);
           setSelectedRegion(null);
+          setSelectedZone(null);
           setSelectedAuction(a);
         });
         const overlay = new window.kakao.maps.CustomOverlay({
@@ -416,6 +439,7 @@ export default function MapView({
     setAuctionLayers((l) => ({ ...l, [focusAuction.kind]: true }));
     setSelected(null);
     setSelectedRegion(null);
+    setSelectedZone(null);
     setSelectedAuction(focusAuction);
     onFocusHandled?.();
   }, [focusAuction, mapReady, onFocusHandled]);
@@ -488,6 +512,32 @@ export default function MapView({
             ))}
           </div>
         )}
+        {(redev.data?.zones.length ?? 0) > 0 && (
+          <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md">
+            <span className="mr-1 font-medium text-zinc-500">정비구역</span>
+            {REDEV_CATEGORIES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={redevLayers[c]}
+                onClick={() => setRedevLayers((l) => ({ ...l, [c]: !l[c] }))}
+                className={`rounded-full px-2 py-1 font-medium ${redevLayers[c] ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-100"}`}
+              >
+                {REDEV_CATEGORY_LABEL[c]}
+              </button>
+            ))}
+            {view && view.level <= REDEV_MAX_LEVEL && REDEV_CATEGORIES.some((c) => redevLayers[c]) && (
+              <span className="hidden items-center gap-2 px-2 text-zinc-600 md:flex">
+                {REDEV_PHASES.map((p) => (
+                  <span key={p.label} className="flex items-center gap-1">
+                    <i className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
+                    {p.label}
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+        )}
         {regionLevel && (
           <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs text-zinc-600 shadow">
             <span className="font-medium text-zinc-800" title="색은 화면에 보이는 지역들의 거래량 가중 평균 대비 ±10% 기준">
@@ -503,7 +553,7 @@ export default function MapView({
         )}
       </div>
 
-      {hint && !selected && !selectedRegion && !selectedAuction && (
+      {hint && !selected && !selectedRegion && !selectedAuction && !selectedZone && (
         <p className="absolute bottom-8 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-900/85 px-4 py-2 text-sm text-white shadow-lg">
           {hint}
         </p>
@@ -513,6 +563,9 @@ export default function MapView({
         <div className="absolute inset-x-4 top-16 z-20 rounded-md bg-red-50 p-3 text-sm text-red-700 shadow">{sdkError}</div>
       )}
 
+      {selectedZone && redev.data && (
+        <RedevPanel key={selectedZone.id} zone={selectedZone} stats={redev.data.stats} collectedAt={redev.data.collectedAt} onClose={() => setSelectedZone(null)} />
+      )}
       {selectedAuction && <AuctionPanel item={selectedAuction} onClose={() => setSelectedAuction(null)} />}
       {selected && <BuildingPanel id={selected} onClose={() => setSelected(null)} />}
       {selectedRegion && (

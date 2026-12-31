@@ -592,6 +592,37 @@ git add -A && git commit -m "feat: ..." && git push origin main
    ```
    - 옥션원이 "비정상적인 반복 접근" 경고를 띄우면 바로 멈추고 다음 날 더 천천히 이어 받습니다. 수집기는 한 번에 하나만 돌립니다.
 
+## 8-7. 재개발·재건축 구역 갱신 (요청할 때만)
+
+지도의 "정비구역" 레이어는 아래 네 자료를 합쳐 Firestore `redev_index` 에 저장한 것입니다. 자동 갱신은 없습니다. 받은 파일은 모두 `data/redev/` (git 제외)에 둡니다.
+
+| 자료 | 내용 | 파일 | 이용 조건 |
+|---|---|---|---|
+| [서울 열린데이터광장 OA-20957](https://data.seoul.go.kr/dataList/OA-20957/S/1/datasetView.do) 의제처리구역 | 서울 구역 경계 (SHP, EPSG:5174) | `seoul/zone.shp`, `zone.dbf` | 제한 없음. 법적 효력 없음 |
+| [정비사업 정보몽땅](https://cleanup.seoul.go.kr) | 서울 사업별 단계, 날짜, 사업 개요 | `list.json`, `pages/` | 공개 화면을 천천히 읽음 |
+| [공공데이터포털 15055212](https://www.data.go.kr/data/15055212/fileData.do) 인천 정비사업 추진현황 | 단계, 면적 (날짜 없음) | `incheon.csv` (CP949 그대로) | 제한 없음 |
+| [경기데이터드림 일반 정비사업 추진현황](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=S62GFEEN7JMLMA0PH6CF19108891&infSeq=1) | 수원·성남·하남·부천·과천 단계, 일부 날짜 | `gyeonggi.txt` | 사이트에 "상업적 이용 허용, 콘텐츠 변경 불가"로 표시됨 (공공데이터포털 15119846 은 "제한 없음") |
+
+1. 서울 경계 zip 을 받아 안의 `UPIS_C_UQ181.*` 를 `data/redev/seoul/zone.*` 로 저장합니다.
+2. 정보몽땅을 받습니다. 한 번에 한 페이지씩 약 2초 간격이라 1~2시간 걸립니다. 다시 실행하면 이어 받고, 새로 받으려면 `pages/` 를 비웁니다. 경고가 나오면 멈추므로 바로 다시 실행하지 않습니다.
+   ```bash
+   python3 -I scripts/redev-collect.py data/redev
+   ```
+3. 경기 자료는 명령줄 접속을 막으므로 브라우저 표에서 읽어 `시|단계|유형|구역명|위치|면적|기존세대|신축세대|조합원|구역지정|관리처분|착공|` 형식으로 저장합니다 (날짜는 `YYMMDD`).
+4. 정리하고 저장합니다. `--dry` 를 붙이면 저장하지 않고 결과만 보여 줍니다.
+   ```bash
+   python3 -I scripts/redev-parse.py data/redev
+   ```
+   ```bash
+   npm run redev:import -- --dir data/redev --at 2026-12-31
+   ```
+5. 운영 사이트에는 1시간쯤 안에 반영됩니다 (배포 필요 없음).
+
+알아 둘 점
+- 경계가 없는 사업(구역 지정 전, 인천·경기 전체)은 대표 주소에 점으로 표시합니다. 주소를 못 찾은 곳은 표시하지 않고 실행 결과에 목록으로 나옵니다.
+- 경기 자료의 수원 주소는 모두 "원천동 35, 36, 37…"로 잘못 들어 있어 수원시 고시의 지번과 단지 이름으로 대신 찾습니다 (`scripts/redev-import.mts` 의 `SUWON`). "조합설립인가일자" 칸에는 사업시행인가일이 들어 있어 조합·사업시행 날짜는 쓰지 않습니다.
+- 남은 기간은 서울에서 각 단계를 마친 사업의 실제 기간으로 계산한 추정입니다 (`src/lib/redev/types.ts` 의 `estimateRedev`).
+
 ## 9. 문제 해결
 
 | 증상 | 원인 | 해결 |

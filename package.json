@@ -8,14 +8,15 @@
     "start": "next start -p 3001",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --conditions=react-server --import tsx --test src/lib/auth/auth.test.ts",
+    "test": "node --conditions=react-server --import tsx --test src/lib/auth/auth.test.ts src/lib/redev/redev.test.ts",
     "firestore:deploy": "firebase deploy --only firestore:rules,firestore:indexes",
     "ingest": "node --conditions=react-server --env-file=.env.local --import tsx scripts/ingest.mts",
     "dev-snapshot": "node --conditions=react-server --env-file=.env.local --import tsx scripts/dev-snapshot.mts",
     "sync": "node --conditions=react-server --env-file=.env.local --import tsx scripts/sync.mts",
     "auctions:import": "node --conditions=react-server --env-file=.env.local --import tsx scripts/auctions-import.mts",
     "auctions:details": "node --conditions=react-server --env-file=.env.local --import tsx scripts/auctions-details.mts",
-    "auctions:land": "node --conditions=react-server --env-file=.env.local --import tsx scripts/auctions-land.mts"
+    "auctions:land": "node --conditions=react-server --env-file=.env.local --import tsx scripts/auctions-land.mts",
+    "redev:import": "node --conditions=react-server --env-file=.env.local --import tsx scripts/redev-import.mts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",
@@ -32,12 +33,14 @@
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/proj4": "^2.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "firebase-tools": "^16.0.1",
     "kakao.maps.d.ts": "^0.1.40",
+    "proj4": "^2.23.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5"

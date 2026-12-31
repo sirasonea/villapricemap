@@ -10,7 +10,7 @@ A Korean web service that shows villa (연립·다세대) actual transaction pri
 
 ## Status
 
-M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is running: as of 2026-12-27, 7 구 are loaded (마포·서대문·은평·양천·강서·영등포·동작), three more per day after that. Vercel is connected and production is https://villazip.net (also https://villapricemap.vercel.app). The 경매검색 tab (옥션원 auction items, also drawn on the map) was added on 2026-12-27. Members-only login (구글, 카카오 and, since 2026-12-31, 네이버; until 네이버 검수 passes, only the app's owner and registered testers can log in with 네이버), the 3-day trial with owner approval, `/admin` and `/privacy` were added on 2026-12-29. Filters and search (PRD 3.5/3.6) come after.
+M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region bubbles) and M4 (trend panel) are done, which completes the MVP: 서울 마포구 (11440), 2021-12 ~ 2026-11, is loaded into Firestore (7,193 trades, 2,324 buildings, 26 regions), the map shows building markers with the 평당가/전체가격 toggle and a detail panel, 동/구/시 bubbles when zoomed out, and a trend panel when a bubble is clicked. M5 (daily sync, 서울 25개 구) is running: as of 2026-12-27, 7 구 are loaded (마포·서대문·은평·양천·강서·영등포·동작), three more per day after that. Vercel is connected and production is https://villazip.net (also https://villapricemap.vercel.app). The 경매검색 tab (옥션원 auction items, also drawn on the map) was added on 2026-12-27. Members-only login (구글, 카카오 and, since 2026-12-31, 네이버; until 네이버 검수 passes, only the app's owner and registered testers can log in with 네이버), the 3-day trial with owner approval, `/admin` and `/privacy` were added on 2026-12-29. The 투자비교 tab and the 정비구역 (재개발·재건축) map layer were added on 2026-12-31. Filters and search (PRD 3.5/3.6) come after.
 
 ## Stack
 
@@ -52,7 +52,7 @@ M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region b
 
 ## Auctions (경매검색 tab)
 
-- The page has two tabs (`src/components/AppTabs.tsx`): 지도 (MapView, always mounted) and 경매검색 (`AuctionView`, an overlay; `#auction` in the URL opens it). "지도에서 보기" in the list centers the map on the item and opens `AuctionPanel`.
+- The page has three tabs (`src/components/AppTabs.tsx`): 지도 (MapView, always mounted), 경매검색 (`AuctionView`, an overlay; `#auction` in the URL opens it) and 투자비교 (`InvestGuide`, `#guide`). "지도에서 보기" in the list centers the map on the item and opens `AuctionPanel`.
 - Data: 옥션원 (auction1.co.kr) in-progress items, collected on request only by Claude Code through Aside in the owner's logged-in browser (steps in `SETUP.md` 8-6), parsed by `scripts/auctions-parse.py`, geocoded and stored by `npm run auctions:import`. The owner decided to publish them on the public site knowing it may breach 옥션원's terms (2026-12-27). Never type the owner's 옥션원 password.
 - Two kinds (`src/lib/auctions/types.ts`): `villa` (다세대·다가구) and `rebuild` (주택·다가구·근린주택·근린시설 with land ≥ 165.3㎡ = 50평, for teardown and new build). Service area: 서울, 인천, 경기 수원·성남·하남·부천·과천.
 - Storage: `auction_index/{kind}` (meta: `chunks`, `count`, `collectedAt`) + `auction_index/{kind}-{n}` (≤ 800 items each). `GET /api/auctions?kind=` reads them (`'use cache'` + `cacheLife('minutes')`), so a re-import shows up without a deploy.
@@ -60,6 +60,19 @@ M0 (environment setup), M1 (data ingestion), M2 (building markers), M3 (region b
 - 신축 설계 검토 (rebuild items only, `src/components/SiteDesign.tsx`): `item.land` (지목, 용도지역, 지역지구, 공시지가, road width) comes from the 토지이용계획 column and 위치 text of the 옥션원 detail page (토지이음 itself could not be read: its 지적 link returned errors), stored into the list chunks by `npm run auctions:land -- --dir <folder>`. `src/lib/auctions/design.ts` (pure) estimates how many 방3·화2 (전용 59㎡) / 방2·화1 (42㎡) units fit: 1층 필로티 주차 + 4 residential floors, 조례 건폐율/용적률 per city (서울 제2·3종 한시 상향 250/300%, 2025-05-19부터 3년), 정북 일조사선, 0.8 parking per unit; drawn as an SVG section. Items without land data let the user pick the 용도지역. It is a rough estimate and says so.
 - Collection pace: 옥션원 showed "비정상적인 반복 접근이 감지되었습니다" after ~1,900 detail pages at ~1.4 s each while a second collector ran in parallel (2026-12-27). Run one collector at a time, slower, and stop at the first such alert; a blocked page comes back empty and the importers skip empty pages.
 - Map: red (villa) / violet (rebuild) markers at levels ≤ 8 with on/off chips; labeled with 최저가 at marker levels, dots above.
+
+## Redevelopment zones (정비구역 layer on the map)
+
+- Chips 재개발 (on by default) / 재건축 / 소규모; shown at levels ≤ 8, name labels ≤ 6. `src/hooks/useRedevLayer.ts` draws filled boundaries (Kakao `Polygon`, colored by phase), or a diamond where only an address is known; `RedevPanel` shows the stage timeline, an estimated remaining time and the project outline. Kakao fires the map's click right after a polygon's, so `MapView` ignores a map click within 100 ms of a zone click.
+- Storage: `redev_index/meta` (`chunks`, `collectedAt`, `stats`) + `redev_index/zones-{n}`; `GET /api/redev`. Rings are stored as encoded polylines (Firestore has no nested arrays). Refreshed on request only, steps in `SETUP.md` 8-7: `scripts/redev-collect.py` (정보몽땅, one request per ~2 s, stop at any warning) → `redev-parse.py` → `npm run redev:import`.
+- Seoul projects are joined to polygons by zone id, then by the lot number falling inside a polygon of the right type and similar area, then by name. No polygon → a point at the lot number, and the panel says it is not the boundary (owner's choice 2026-12-31 for 인천·경기). Address not found → left out, never placed at a district center. The site lists some places twice (old committee and today's union): same lot number and category → the most advanced one is kept; different lots on one polygon → one keeps it, the rest become points.
+- Remaining time (`estimateRedev`, pure, tested) is an estimate from completed Seoul durations per step, given the time already spent; hidden with fewer than 5 cases or when a `note` says the source is outdated. Always label it an estimate.
+- The 경기 source has wrong 수원 addresses and swapped 조합설립/사업시행 dates; `redev-import.mts` works around both. Check against city notices before trusting new columns.
+
+## 투자비교 tab (`src/components/InvestGuide.tsx`)
+
+- Explains 빌라 vs 아파트 for investors: value, regulation and loans, taxes, by situation (owner's request 2026-12-31). All text and numbers are in `src/lib/guide/content.ts`, with `AS_OF` and `SOURCES`; nothing is fetched.
+- Tax and regulation change often (2026-12-22 amendments, yearly rates to 2029, 토지거래허가구역 for 서울·경기 12곳 ends 2027-06-30). Re-check the sources before editing a number, update `AS_OF`, and put anything unconfirmed or conflicting in `TO_CHECK` instead of stating it. It is general information, not advice, and says so.
 
 ## Members and login
 
@@ -83,4 +96,4 @@ Vercel project `villapricemap` (team sirasonea, Hobby) is connected to the GitHu
 
 ## Running
 
-`npm run dev` (http://localhost:3001; port 3000 is used by `02_real`), `npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (login and access rules). `GET /api/health` (dev only, 404 in production) checks Firestore, data.go.kr, Kakao Local and required env vars. Preview configs: `.claude/launch.json` entry `myreal` here, `03_myreal` at the workspace level.
+`npm run dev` (http://localhost:3001; port 3000 is used by `02_real`), `npm run build`, `npm run lint`, `npm run typecheck`, `npm test` (login and access rules, redevelopment estimate). `GET /api/health` (dev only, 404 in production) checks Firestore, data.go.kr, Kakao Local and required env vars. Preview configs: `.claude/launch.json` entry `myreal` here, `03_myreal` at the workspace level.

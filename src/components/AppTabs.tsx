@@ -3,31 +3,33 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AuctionView from "@/components/AuctionView";
+import InvestGuide from "@/components/InvestGuide";
 import LogoutButton from "@/components/LogoutButton";
 import MapView from "@/components/MapView";
 import type { AuctionItem } from "@/lib/auctions/types";
 
-type Tab = "map" | "auction";
+type Tab = "map" | "auction" | "guide";
 const TABS: { id: Tab; label: string }[] = [
   { id: "map", label: "지도" },
   { id: "auction", label: "경매검색" },
+  { id: "guide", label: "투자비교" },
 ];
 
-/** 상단 탭: 지도(실거래가 + 경매 물건) / 경매검색(목록). The map stays mounted under the list. */
+/** 상단 탭: 지도(실거래가 + 경매 물건) / 경매검색(목록) / 투자비교(빌라·아파트 설명). The map stays mounted under the others. */
 export default function AppTabs({ name, isAdmin, trialLeft }: { name: string; isAdmin: boolean; trialLeft: string | null }) {
   const [tab, setTab] = useState<Tab>("map");
   const [focusAuction, setFocusAuction] = useState<AuctionItem | null>(null);
 
-  // #auction in the URL opens the list directly (shareable, survives reload).
+  // #auction and #guide in the URL open that tab directly (shareable, survives reload).
   useEffect(() => {
-    const read = () => setTab(window.location.hash === "#auction" ? "auction" : "map");
+    const read = () => setTab(TABS.find((t) => t.id !== "map" && window.location.hash === `#${t.id}`)?.id ?? "map");
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
   const go = useCallback((t: Tab) => {
     setTab(t);
-    history.replaceState(null, "", t === "auction" ? "#auction" : window.location.pathname + window.location.search);
+    history.replaceState(null, "", t !== "map" ? `#${t}` : window.location.pathname + window.location.search);
   }, []);
 
   return (
@@ -64,6 +66,11 @@ export default function AppTabs({ name, isAdmin, trialLeft }: { name: string; is
                 go("map");
               }}
             />
+          </div>
+        )}
+        {tab === "guide" && (
+          <div className="absolute inset-0 z-30">
+            <InvestGuide />
           </div>
         )}
       </div>
