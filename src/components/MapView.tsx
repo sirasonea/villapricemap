@@ -566,7 +566,7 @@ export default function MapView({
       {selectedZone && redev.data && (
         <RedevPanel key={selectedZone.id} zone={selectedZone} stats={redev.data.stats} collectedAt={redev.data.collectedAt} onClose={() => setSelectedZone(null)} />
       )}
-      {selectedAuction && <AuctionPanel item={selectedAuction} onClose={() => setSelectedAuction(null)} />}
+      {selectedAuction && <AuctionPanel key={selectedAuction.id} item={selectedAuction} onClose={() => setSelectedAuction(null)} />}
       {selected && <BuildingPanel id={selected} onClose={() => setSelected(null)} />}
       {selectedRegion && (
         <RegionPanel
