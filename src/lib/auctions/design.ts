@@ -3,7 +3,7 @@
  * Pure (no server-only imports). A rough feasibility estimate, not a building design:
  *  - 1층 필로티 주차 + 주택 4개층 이하 (다세대·연립의 층수 기준).
  *  - 각 층 바닥면적 ≤ 대지 × 건폐율, 전용·일반주거지역은 정북 일조사선
- *    (높이 10m 이하 1.5m, 초과 부분은 높이의 1/2 이격)으로 위층이 줄어든다. 대지는 정사각형으로 본다.
+ *    (`northSetback`, 시 건축조례 기준)으로 위층이 줄어든다. 대지는 정사각형으로 본다.
  *  - 주택 연면적 합계 ≤ 대지 × 용적률 (필로티 주차장은 용적률 산정에서 제외).
  *  - 주차: 전용 60㎡ 이하 세대당 0.8대. 필로티 1대당 약 18㎡(통로 포함), 대지의 15%는 조경·출입로.
  *  - 세대 면적: 방3·화2 = 전용 59㎡, 방2·화1 = 전용 42㎡ (벽체는 서비스 면적으로 흡수), 층마다 계단실 15㎡.
@@ -64,6 +64,19 @@ export function zoneRule(zone: string, city: City): ZoneRule | null {
   return rule;
 }
 
+/**
+ * 건축법 제61조제1항 (법률 제21880호, 2026-11-12 시행): 높이 10m 초과 17m 이하는 높이의 1/2 → 5m 이상.
+ * 실제 거리는 시 건축조례가 정한다. 조례가 새 기준으로 개정된 시만 적는다 (2026-12-31 국가법령정보센터 확인:
+ * 서울 제35조, 성남 제27조, 부천 제30조, 과천 제31조; 인천 제32조, 수원 제41조, 하남 제34조는 옛 문구).
+ */
+const SUNLIGHT_5M: ReadonlySet<City> = new Set<City>(["서울", "성남", "부천", "과천"]);
+
+/** 높이 h(m)인 부분을 정북 인접 대지경계선에서 띄우는 거리(m). `relaxed`: 10~17m 구간 5m 기준. */
+export function northSetback(h: number, relaxed: boolean): number {
+  if (h <= 10) return 1.5;
+  return relaxed && h <= 17 ? 5 : h / 2;
+}
+
 export interface UnitType {
   key: "A" | "B";
   label: string;
@@ -101,6 +114,8 @@ export interface DesignResult {
   far: number;
   farBase: number;
   tempApplied: boolean;
+  /** 정북 일조 10~17m 구간에 5m 기준을 썼는지. 일조사선이 없는 지역은 null */
+  sunlight5m: boolean | null;
   maxGfa: number;
   scenarios: Scenario[];
   warnings: string[];
@@ -110,14 +125,16 @@ export interface DesignResult {
 const PILOTI_H = 3.0;
 const FLOOR_H = 2.9;
 const CORE = 15;
+const SIDE_GAP = 1.0;
 const PARK_PER = 0.8;
 const STALL = 18;
 
-export function designSite(input: { zone: string; city: City; landArea: number; roadWidth: number | null; blindLot?: boolean; useTemp?: boolean }): DesignResult | null {
+export function designSite(input: { zone: string; city: City; landArea: number; roadWidth: number | null; blindLot?: boolean; useTemp?: boolean; sunlight5m?: boolean }): DesignResult | null {
   const rule = zoneRule(input.zone, input.city);
   if (rule && input.useTemp === false) delete rule.farTemp;
   if (!rule || input.landArea <= 0) return null;
   const L = input.landArea;
+  const relaxed = input.sunlight5m ?? SUNLIGHT_5M.has(input.city);
   const far = rule.farTemp ?? rule.far;
   const warnings: string[] = [];
   if (!rule.apartmentOk) warnings.push("제1종전용주거지역은 다세대(공동주택)를 지을 수 없고 단독·다가구만 가능합니다.");
@@ -133,9 +150,9 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
   let sum = 0;
   for (let f = 1; f <= 4; f++) {
     const top = PILOTI_H + FLOOR_H * f;
-    const north = rule.sunlight ? (top <= 10 ? 1.5 : top / 2) : 0.5;
-    const depth = Math.max(0, side - north - 1.0);
-    const width = Math.max(0, side - 1.0);
+    const north = rule.sunlight ? northSetback(top, relaxed) : 0.5;
+    const depth = Math.max(0, side - north - SIDE_GAP);
+    const width = Math.max(0, side - SIDE_GAP);
     let area = Math.min(floorCap, depth * width);
     area = Math.min(area, maxGfa - sum);
     if (area < CORE + 25) break;
@@ -166,6 +183,16 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
     return { type, units, floors: plan, parkingNeeded: Math.ceil(units * PARK_PER), parkingCapacity, limit, gfa: Math.round(gfaUsed) };
   });
 
+  if (rule.sunlight && !relaxed) {
+    const after = designSite({ ...input, sunlight5m: true })!.scenarios;
+    const more = scenarios.flatMap((s, i) => (after[i].units > s.units ? [`${s.type.label} ${s.units} → ${after[i].units}세대`] : []));
+    warnings.push(
+      `${input.city}시 건축조례는 아직 옛 일조 기준(10m 초과는 높이의 1/2)이라 그대로 계산했습니다. 법은 2026-11-12부터 10~17m 구간을 5m로 완화했습니다. ` +
+        (more.length ? `조례가 개정되면 ${more.join(", ")}로 늘어날 수 있습니다.` : "이 땅은 조례가 개정되어도 세대수가 같습니다.") +
+        " 적용 기준은 건축과에 확인하세요.",
+    );
+  }
+
   return {
     zone: input.zone,
     city: input.city,
@@ -175,12 +202,13 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
     far,
     farBase: rule.far,
     tempApplied: rule.farTemp != null,
+    sunlight5m: rule.sunlight ? relaxed : null,
     maxGfa: Math.round(maxGfa),
     scenarios,
     warnings,
     assumptions: [
       "1층 필로티 주차 + 주택 4개층 (다세대·연립 기준)",
-      rule.sunlight ? "정북 일조사선: 높이 10m 이하 1.5m, 초과분은 높이의 1/2 이격 (대지를 정사각형·정북 인접으로 가정)" : "일조사선 미적용 지역",
+      rule.sunlight ? `정북 일조사선: 높이 10m 이하 1.5m, ${relaxed ? "10m 초과 17m 이하 5m, 17m 초과" : "10m 초과"}는 높이의 1/2 이격 (${input.city}시 건축조례, 2026-12-31 확인. 대지를 정사각형·정북 인접으로 가정)` : "일조사선 미적용 지역",
       "세대당 주차 0.8대 (전용 60㎡ 이하), 필로티 1대당 약 18㎡, 대지의 15%는 조경·출입로",
       "방3·화2 전용 59㎡, 방2·화1 전용 42㎡, 층마다 계단실 15㎡",
       "2026-11-12 시행 건축법 시행령: 다세대 주택 바닥면적 합계 660㎡ → 1,000㎡ (넘으면 연립주택)",
@@ -198,7 +226,8 @@ export function roadWidthOf(text: string): number | null {
 
 export const ZONE_NAMES = ZONES;
 export const zonesFor = (city: City) => ZONES.filter((z) => T[z][city]);
-export const DESIGN_CONST = { PILOTI_H, FLOOR_H };
+/** 남·동·서 이격 합계: 남북 방향 1m, 동서 방향 합 1m */
+export const DESIGN_CONST = { PILOTI_H, FLOOR_H, SIDE_GAP };
 
 /** Raw land rows from the 옥션원 detail page (scripts collect these) → AuctionLand. */
 export function parseLand(rows: { jibun: string; use: string; area: string; price: string }[], position: string): AuctionLand | null {

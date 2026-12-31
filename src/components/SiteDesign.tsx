@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { DESIGN_CONST, cityOf, designSite, zonesFor, type Scenario } from "@/lib/auctions/design";
+import { DESIGN_CONST, cityOf, designSite, northSetback, zonesFor, type Scenario } from "@/lib/auctions/design";
 import type { AuctionItem } from "@/lib/auctions/types";
 import { toPyeong } from "@/lib/format";
 
 const UNIT_COLOR = { A: "#6366f1", B: "#0ea5e9" } as const;
 
 /** 단면 그림: 1층 필로티 주차 + 주거층, 층마다 세대 박스, 북쪽(오른쪽) 일조사선 경계. */
-function Section({ s, sunlight, landSide }: { s: Scenario; sunlight: boolean; landSide: number }) {
+function Section({ s, sunlight5m, landSide }: { s: Scenario; sunlight5m: boolean | null; landSide: number }) {
   const W = 420;
   const H = 230;
   const ground = H - 28;
@@ -17,16 +17,16 @@ function Section({ s, sunlight, landSide }: { s: Scenario; sunlight: boolean; la
   const scale = Math.min((W - x0 - 40) / landSide, (ground - 22) / totalH);
   const lot = landSide * scale;
   const xN = x0 + lot; // north lot line
-  const maxArea = Math.max(...s.floors.map((f) => f.area), 1);
   const pilotiH = DESIGN_CONST.PILOTI_H * scale;
   const floorH = DESIGN_CONST.FLOOR_H * scale;
-  const fullW = lot - 1.5 * scale;
-  const baseW = fullW * (s.floors[0] ? s.floors[0].area / maxArea : 1);
+  // 층 깊이(남북) = 바닥면적 ÷ 동서 폭. 남쪽 이격을 두고 놓으므로 북쪽 이격이 계산값과 같게 그려진다.
+  const xS = x0 + DESIGN_CONST.SIDE_GAP * scale;
+  const depthOf = (area: number) => (area / (landSide - DESIGN_CONST.SIDE_GAP)) * scale;
+  const baseW = depthOf(s.floors[0]?.area ?? 0);
   const cars = Math.min(s.parkingNeeded, 12);
   const color = UNIT_COLOR[s.type.key];
-  // 일조사선: 높이 10m 까지 1.5m, 그 위는 높이의 1/2 이격
-  const sun: string[] = [];
-  for (let h = 0; h <= totalH; h += 0.5) sun.push(`${xN - (h <= 10 ? 1.5 : h / 2) * scale},${ground - h * scale}`);
+  // 일조사선: 10m 바로 위에서 꺾인다 (totalH 는 17m 보다 낮다)
+  const sun = [0, 10, 10.001, totalH].map((h) => `${xN - northSetback(h, sunlight5m === true) * scale},${ground - h * scale}`);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${s.type.label} ${s.units}세대 단면도`}>
       <line x1={x0 - 6} x2={W - 6} y1={ground} y2={ground} stroke="#a1a1aa" />
@@ -36,26 +36,26 @@ function Section({ s, sunlight, landSide }: { s: Scenario; sunlight: boolean; la
       <text x={x0 + lot / 2} y={ground + 19} textAnchor="middle" fontSize="10" fill="#71717a">
         대지 폭 약 {landSide.toFixed(1)}m (정사각형 가정)
       </text>
-      <rect x={x0} y={ground - pilotiH} width={baseW} height={pilotiH} fill="#f4f4f5" stroke="#a1a1aa" />
+      <rect x={xS} y={ground - pilotiH} width={baseW} height={pilotiH} fill="#f4f4f5" stroke="#a1a1aa" />
       {Array.from({ length: cars }).map((_, i) => {
         const cw = Math.min(16, (baseW - 8) / Math.max(cars, 1) - 2);
-        return <rect key={i} x={x0 + 4 + i * (cw + 2)} y={ground - pilotiH * 0.5} width={cw} height={pilotiH * 0.38} rx={2} fill="#a1a1aa" />;
+        return <rect key={i} x={xS + 4 + i * (cw + 2)} y={ground - pilotiH * 0.5} width={cw} height={pilotiH * 0.38} rx={2} fill="#a1a1aa" />;
       })}
       <text x={x0 - 6} y={ground - pilotiH / 2 + 3} fontSize="9" fill="#52525b" textAnchor="end">1층 주차 {s.parkingNeeded}대</text>
       {s.floors.map((f, i) => {
-        const w = fullW * (f.area / maxArea);
+        const w = depthOf(f.area);
         const y = ground - pilotiH - floorH * (i + 1);
         const core = Math.max(8, (15 / f.area) * w);
         const uw = (w - core) / f.units;
         return (
           <g key={f.floor}>
-            <rect x={x0} y={y} width={w} height={floorH} fill="white" stroke="#52525b" />
-            <rect x={x0} y={y} width={core} height={floorH} fill="#e4e4e7" />
+            <rect x={xS} y={y} width={w} height={floorH} fill="white" stroke="#52525b" />
+            <rect x={xS} y={y} width={core} height={floorH} fill="#e4e4e7" />
             {Array.from({ length: f.units }).map((_, k) => (
               <g key={k}>
-                <rect x={x0 + core + k * uw + 1} y={y + 2} width={uw - 2} height={floorH - 4} fill={color} opacity={0.18} stroke={color} />
+                <rect x={xS + core + k * uw + 1} y={y + 2} width={uw - 2} height={floorH - 4} fill={color} opacity={0.18} stroke={color} />
                 {uw > 14 && (
-                  <text x={x0 + core + k * uw + uw / 2} y={y + floorH / 2 + 3} textAnchor="middle" fontSize="9" fill={color} fontWeight={600}>
+                  <text x={xS + core + k * uw + uw / 2} y={y + floorH / 2 + 3} textAnchor="middle" fontSize="9" fill={color} fontWeight={600}>
                     {s.type.key}
                   </text>
                 )}
@@ -67,7 +67,7 @@ function Section({ s, sunlight, landSide }: { s: Scenario; sunlight: boolean; la
           </g>
         );
       })}
-      {sunlight && (
+      {sunlight5m !== null && (
         <>
           <polyline points={sun.join(" ")} fill="none" stroke="#f59e0b" strokeWidth={1.5} strokeDasharray="4 3" />
           <text x={xN + 3} y={ground - 10 * scale} fontSize="8" fill="#b45309">일조사선</text>
@@ -158,7 +158,7 @@ export default function SiteDesign({ item }: { item: AuctionItem }) {
                 <figcaption className="mb-1 text-xs font-semibold" style={{ color: UNIT_COLOR[s.type.key] }}>
                   {s.type.label} 배치 단면 — {s.units}세대
                 </figcaption>
-                <Section s={s} sunlight={/주거지역$/.test(zone) && zone !== "준주거지역"} landSide={Math.sqrt(landArea)} />
+                <Section s={s} sunlight5m={result.sunlight5m} landSide={Math.sqrt(landArea)} />
               </figure>
             ) : null,
           )}
