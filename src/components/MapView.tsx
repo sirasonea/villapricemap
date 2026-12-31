@@ -130,11 +130,14 @@ function renderAuction(el: HTMLButtonElement, a: AuctionItem, labeled: boolean, 
 export default function MapView({
   focusAuction = null,
   onFocusHandled,
+  onDevelop,
 }: {
   /** An item picked in the 경매검색 list: center on it and open its panel. */
   focusAuction?: AuctionItem | null;
   onFocusHandled?: () => void;
-} = {}) {
+  /** Open 개발가설계 with this item's land. */
+  onDevelop: (item: AuctionItem) => void;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<kakao.maps.Map | null>(null);
   const overlaysRef = useRef(new Map<string, { overlay: kakao.maps.CustomOverlay; el: HTMLButtonElement }>());
@@ -566,7 +569,7 @@ export default function MapView({
       {selectedZone && redev.data && (
         <RedevPanel key={selectedZone.id} zone={selectedZone} stats={redev.data.stats} collectedAt={redev.data.collectedAt} onClose={() => setSelectedZone(null)} />
       )}
-      {selectedAuction && <AuctionPanel key={selectedAuction.id} item={selectedAuction} onClose={() => setSelectedAuction(null)} />}
+      {selectedAuction && <AuctionPanel key={selectedAuction.id} item={selectedAuction} onClose={() => setSelectedAuction(null)} onDevelop={onDevelop} />}
       {selected && <BuildingPanel id={selected} onClose={() => setSelected(null)} />}
       {selectedRegion && (
         <RegionPanel

@@ -3,24 +3,29 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AuctionView from "@/components/AuctionView";
+import DevelopView, { type DevelopRequest } from "@/components/DevelopView";
 import InvestGuide from "@/components/InvestGuide";
 import LogoutButton from "@/components/LogoutButton";
 import MapView from "@/components/MapView";
 import type { AuctionItem } from "@/lib/auctions/types";
 
-type Tab = "map" | "auction" | "guide";
+type Tab = "map" | "auction" | "develop" | "guide";
 const TABS: { id: Tab; label: string }[] = [
   { id: "map", label: "지도" },
   { id: "auction", label: "경매검색" },
+  { id: "develop", label: "개발가설계" },
   { id: "guide", label: "투자비교" },
 ];
 
-/** 상단 탭: 지도(실거래가 + 경매 물건) / 경매검색(목록) / 투자비교(빌라·아파트 설명). The map stays mounted under the others. */
+/** 상단 탭: 지도(실거래가 + 경매 물건) / 경매검색(목록) / 개발가설계(주소로 용도별 규모·수지) / 투자비교(빌라·아파트 설명). The map stays mounted under the others. */
 export default function AppTabs({ name, isAdmin, trialLeft }: { name: string; isAdmin: boolean; trialLeft: string | null }) {
   const [tab, setTab] = useState<Tab>("map");
   const [focusAuction, setFocusAuction] = useState<AuctionItem | null>(null);
 
-  // #auction and #guide in the URL open that tab directly (shareable, survives reload).
+  // Opened from an auction item: its address and land data fill the form. `n` remounts the view per request.
+  const [develop, setDevelop] = useState<DevelopRequest>({ n: 0, item: null });
+
+  // #auction, #develop and #guide in the URL open that tab directly (shareable, survives reload).
   useEffect(() => {
     const read = () => setTab(TABS.find((t) => t.id !== "map" && window.location.hash === `#${t.id}`)?.id ?? "map");
     read();
@@ -32,9 +37,14 @@ export default function AppTabs({ name, isAdmin, trialLeft }: { name: string; is
     history.replaceState(null, "", t !== "map" ? `#${t}` : window.location.pathname + window.location.search);
   }, []);
 
+  const openDevelop = useCallback((item: AuctionItem) => {
+    setDevelop((d) => ({ n: d.n + 1, item }));
+    go("develop");
+  }, [go]);
+
   return (
     <div className="flex h-dvh flex-col">
-      <nav className="z-30 flex h-11 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-3" aria-label="화면">
+      <nav className="z-30 flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-zinc-200 bg-white px-3" aria-label="화면">
         <span className="mr-3 hidden whitespace-nowrap text-sm font-bold text-zinc-900 sm:inline">빌라 실거래가</span>
         {TABS.map((t) => (
           <button
@@ -57,10 +67,11 @@ export default function AppTabs({ name, isAdmin, trialLeft }: { name: string; is
         </div>
       </nav>
       <div className="relative flex-1 overflow-hidden">
-        <MapView focusAuction={focusAuction} onFocusHandled={() => setFocusAuction(null)} />
+        <MapView focusAuction={focusAuction} onFocusHandled={() => setFocusAuction(null)} onDevelop={openDevelop} />
         {tab === "auction" && (
           <div className="absolute inset-0 z-30">
             <AuctionView
+              onDevelop={openDevelop}
               onShowOnMap={(item) => {
                 setFocusAuction(item);
                 go("map");
@@ -68,6 +79,10 @@ export default function AppTabs({ name, isAdmin, trialLeft }: { name: string; is
             />
           </div>
         )}
+        {/* Stays mounted so the numbers typed in survive a look at the map. */}
+        <div className={`absolute inset-0 z-30 ${tab === "develop" ? "" : "hidden"}`}>
+          <DevelopView key={develop.n} request={develop} />
+        </div>
         {tab === "guide" && (
           <div className="absolute inset-0 z-30">
             <InvestGuide />

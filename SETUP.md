@@ -59,6 +59,8 @@
 | `KAKAO_REST_API_KEY` | 카카오 앱 → REST API 키 | 서버 전용 | [5](#5-카카오-지도--주소-검색-api) |
 | `DATA_GO_KR_API_KEY` | 공공데이터포털 → 일반 인증키 (Decoding) | 서버 전용 | [4](#4-공공데이터포털-실거래가-api) |
 | `DATA_GO_KR_RH_TRADE_URL` | (선택) API 요청 주소 덮어쓰기 | 서버 전용 | [4](#4-공공데이터포털-실거래가-api) |
+| `VWORLD_API_KEY` | (선택) 브이월드 → 인증키 | 서버 전용 | [8-8](#8-8-개발가설계-자료-연결) |
+| `VWORLD_DOMAIN` | (선택) 브이월드 키에 등록한 서비스 URL. 기본값 `https://villazip.net` | 서버 전용 | [8-8](#8-8-개발가설계-자료-연결) |
 | `FIREBASE_ADMIN_PROJECT_ID` | 서비스 계정 키 JSON의 `project_id` | 서버 전용 | [3](#3-firebase-firestore-데이터베이스) |
 | `FIREBASE_ADMIN_CLIENT_EMAIL` | 서비스 계정 키 JSON의 `client_email` | 서버 전용 | [3](#3-firebase-firestore-데이터베이스) |
 | `FIREBASE_ADMIN_PRIVATE_KEY` | 서비스 계정 키 JSON의 `private_key` | 서버 전용 (가장 민감) | [3](#3-firebase-firestore-데이터베이스) |
@@ -508,6 +510,7 @@ Project → **Settings → Environment Variables**
 | `NEXT_PUBLIC_KAKAO_MAP_KEY` | ✔ | ✔ | ✔ |
 | `KAKAO_REST_API_KEY` | ✔ | ✔ | ✔ |
 | `DATA_GO_KR_API_KEY` | ✔ | ✔ | ✔ |
+| `VWORLD_API_KEY` (선택) | ✔ | ✔ | ✔ |
 | `FIREBASE_ADMIN_PROJECT_ID` | ✔ | ✔ | ✔ |
 | `FIREBASE_ADMIN_CLIENT_EMAIL` | ✔ | ✔ | ✔ |
 | `FIREBASE_ADMIN_PRIVATE_KEY` | ✔ | ✔ | ✔ |
@@ -622,6 +625,21 @@ git add -A && git commit -m "feat: ..." && git push origin main
 - 경계가 없는 사업(구역 지정 전, 인천·경기 전체)은 대표 주소에 점으로 표시합니다. 주소를 못 찾은 곳은 표시하지 않고 실행 결과에 목록으로 나옵니다.
 - 경기 자료의 수원 주소는 모두 "원천동 35, 36, 37…"로 잘못 들어 있어 수원시 고시의 지번과 단지 이름으로 대신 찾습니다 (`scripts/redev-import.mts` 의 `SUWON`). "조합설립인가일자" 칸에는 사업시행인가일이 들어 있어 조합·사업시행 날짜는 쓰지 않습니다.
 - 남은 기간은 서울에서 각 단계를 마친 사업의 실제 기간으로 계산한 추정입니다 (`src/lib/redev/types.ts` 의 `estimateRedev`).
+
+## 8-8. 개발가설계 자료 연결
+
+개발가설계 메뉴는 아래 두 신청이 없어도 열립니다. 그때는 용도지역, 면적, 기존 건물 값을 손으로 넣습니다 (경매 물건은 옥션원에서 모은 토지 정보가 채워집니다).
+
+1. **건축물대장:** 공공데이터포털에서 [건축HUB 건축물대장정보 서비스](https://www.data.go.kr/data/15134735/openapi.do)를 활용신청합니다. 자동 승인이고, 이미 쓰는 `DATA_GO_KR_API_KEY` 로 호출합니다. 신청 전에는 오류 30이 납니다.
+2. **토지이용계획·토지특성·지구단위계획구역:** [브이월드](https://www.vworld.kr) 회원가입 → 인증키 발급 → 서비스 유형 "웹사이트", 서비스 URL `https://villazip.net` → 받은 키를 `VWORLD_API_KEY` 로 넣습니다 (`.env.local` 과 Vercel).
+   - 등록한 URL 이 다르면 `VWORLD_DOMAIN` 에 똑같이 적습니다. 다르면 키가 거부됩니다.
+   - 개발키는 6개월마다 연장이 필요하고, 운영키는 심사(최대 10일)를 거칩니다.
+   - 브이월드는 해외에서 쓸 수 없습니다. Vercel 함수는 서울(`icn1`)에서 돌지만, 배포한 뒤 실제로 되는지 확인해야 합니다.
+   - 무료 키의 상업적 이용 범위는 안내가 엇갈립니다. 유료 서비스로 바꾸기 전에 브이월드(1661-0115)에 문의하세요.
+
+지구단위계획의 허용 용도와 용적률은 공개 API 로 제공되지 않습니다. 화면은 구역 안인지만 알려주고 고시문 확인을 안내합니다.
+
+---
 
 ## 9. 문제 해결
 

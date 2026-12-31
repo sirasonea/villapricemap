@@ -188,7 +188,7 @@ function DetailSections({ productId }: { productId: string }) {
 export const area = (m2: number | null) => (m2 != null ? `${m2}㎡ (${toPyeong(m2)}평)` : "-");
 
 /** 경매 물건 상세: 데스크톱은 오른쪽 패널, 모바일은 하단 시트. */
-export default function AuctionPanel({ item, onClose }: { item: AuctionItem; onClose: () => void }) {
+export default function AuctionPanel({ item, onClose, onDevelop }: { item: AuctionItem; onClose: () => void; onDevelop: (item: AuctionItem) => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -248,6 +248,15 @@ export default function AuctionPanel({ item, onClose }: { item: AuctionItem; onC
       <DetailSections productId={item.productId} />
       </div>
       <div className="border-t border-zinc-100 p-4">
+        {item.kind === "rebuild" && (
+          <button
+            type="button"
+            onClick={() => onDevelop(item)}
+            className="mb-2 block w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-indigo-500"
+          >
+            개발가설계: 용도 비교와 수지 보기
+          </button>
+        )}
         <a
           href={item.url}
           target="_blank"

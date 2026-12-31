@@ -12,7 +12,7 @@ const regionOf = (address: string) => address.split(/\s+/).slice(0, 2).join(" ")
 type Sort = "saleDate" | "minPrice" | "rate";
 
 /** 경매검색 탭: 옥션원에서 모은 진행 물건을 종류별로 정리한 목록. */
-export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: AuctionItem) => void }) {
+export default function AuctionView({ onShowOnMap, onDevelop }: { onShowOnMap: (item: AuctionItem) => void; onDevelop: (item: AuctionItem) => void }) {
   const [kind, setKind] = useState<AuctionKind>("villa");
   const [region, setRegion] = useState("");
   const [query, setQuery] = useState("");
@@ -186,6 +186,16 @@ export default function AuctionView({ onShowOnMap }: { onShowOnMap: (item: Aucti
                       >
                         지도에서 보기
                       </button>
+                      {it.kind === "rebuild" && (
+                        <button
+                          type="button"
+                          onClick={() => onDevelop(it)}
+                          title="이 땅의 용도별 규모와 수지 계산"
+                          className="ml-1 rounded-md border border-indigo-300 px-2 py-1 text-xs text-indigo-700 hover:bg-indigo-50"
+                        >
+                          개발가설계
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

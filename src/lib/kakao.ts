@@ -18,6 +18,9 @@ export interface KakaoAddressDoc {
     region_1depth_name: string; // 서울
     region_2depth_name: string; // 마포구
     region_3depth_name: string; // 서교동
+    mountain_yn?: "Y" | "N";
+    main_address_no?: string;
+    sub_address_no?: string;
   } | null;
 }
 

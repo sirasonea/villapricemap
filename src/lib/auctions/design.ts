@@ -5,10 +5,11 @@
  *  - 각 층 바닥면적 ≤ 대지 × 건폐율, 전용·일반주거지역은 정북 일조사선
  *    (`northSetback`, 시 건축조례 기준)으로 위층이 줄어든다. 대지는 정사각형으로 본다.
  *  - 주택 연면적 합계 ≤ 대지 × 용적률 (필로티 주차장은 용적률 산정에서 제외).
- *  - 주차: 전용 60㎡ 이하 세대당 0.8대. 필로티 1대당 약 18㎡(통로 포함), 대지의 15%는 조경·출입로.
+ *  - 주차: 시 조례의 세대당 대수 (src/lib/develop/rules.ts). 필로티 1대당 약 18㎡(통로 포함), 대지의 15%는 조경·출입로.
  *  - 세대 면적: 방3·화2 = 전용 59㎡, 방2·화1 = 전용 42㎡ (벽체는 서비스 면적으로 흡수), 층마다 계단실 15㎡.
  */
 
+import { PARKING, homeParking, residentialFar } from "@/lib/develop/rules";
 import type { AuctionLand, LandParcel } from "./types";
 
 export interface ZoneRule {
@@ -77,6 +78,15 @@ export function northSetback(h: number, relaxed: boolean): number {
   return relaxed && h <= 17 ? 5 : h / 2;
 }
 
+/** 한 층이 가질 수 있는 최대 바닥면적 ㎡: 건폐율과, 윗면 높이 `top`에서의 정북 이격 중 작은 쪽. */
+export function floorCapacity(zone: string, city: City, landArea: number, top: number, relaxed = SUNLIGHT_5M.has(city)): number {
+  const rule = zoneRule(zone, city);
+  if (!rule) return 0;
+  const side = Math.sqrt(landArea);
+  const north = rule.sunlight ? northSetback(top, relaxed) : 0.5;
+  return Math.min((landArea * rule.bcr) / 100, Math.max(0, side - north - SIDE_GAP) * Math.max(0, side - SIDE_GAP));
+}
+
 export interface UnitType {
   key: "A" | "B";
   label: string;
@@ -126,7 +136,6 @@ const PILOTI_H = 3.0;
 const FLOOR_H = 2.9;
 const CORE = 15;
 const SIDE_GAP = 1.0;
-const PARK_PER = 0.8;
 const STALL = 18;
 
 export function designSite(input: { zone: string; city: City; landArea: number; roadWidth: number | null; blindLot?: boolean; useTemp?: boolean; sunlight5m?: boolean }): DesignResult | null {
@@ -135,7 +144,7 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
   if (!rule || input.landArea <= 0) return null;
   const L = input.landArea;
   const relaxed = input.sunlight5m ?? SUNLIGHT_5M.has(input.city);
-  const far = rule.farTemp ?? rule.far;
+  const far = residentialFar(input.zone, input.city, rule.farTemp ?? rule.far);
   const warnings: string[] = [];
   if (!rule.apartmentOk) warnings.push("제1종전용주거지역은 다세대(공동주택)를 지을 수 없고 단독·다가구만 가능합니다.");
   if (input.blindLot) warnings.push("맹지로 표시되어 있습니다. 도로(통상 폭 4m 이상)에 2m 이상 접하지 않으면 건축허가가 나지 않습니다.");
@@ -143,18 +152,12 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
   if (/녹지|관리/.test(input.zone)) warnings.push("녹지·관리지역은 용적률이 낮고 4층 이하만 가능해 사업성이 낮습니다.");
   if (rule.far > 400) warnings.push("용적률이 높은 지역이라 5층 이상(도시형생활주택·오피스텔)이 더 유리할 수 있습니다. 여기서는 빌라(주택 4개층) 기준으로만 계산했습니다.");
 
-  const side = Math.sqrt(L);
   const maxGfa = (L * far) / 100;
-  const floorCap = (L * rule.bcr) / 100;
   const floors: { floor: number; area: number }[] = [];
   let sum = 0;
   for (let f = 1; f <= 4; f++) {
     const top = PILOTI_H + FLOOR_H * f;
-    const north = rule.sunlight ? northSetback(top, relaxed) : 0.5;
-    const depth = Math.max(0, side - north - SIDE_GAP);
-    const width = Math.max(0, side - SIDE_GAP);
-    let area = Math.min(floorCap, depth * width);
-    area = Math.min(area, maxGfa - sum);
+    const area = Math.min(floorCapacity(input.zone, input.city, L, top, relaxed), maxGfa - sum);
     if (area < CORE + 25) break;
     floors.push({ floor: f, area: Math.round(area) });
     sum += area;
@@ -163,9 +166,10 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
 
   const scenarios: Scenario[] = UNIT_TYPES.map((type) => {
     const per = type.exclusive;
+    const cars = homeParking(input.city, per);
     let plan = floors.map((f) => ({ ...f, units: Math.max(0, Math.floor((f.area - CORE) / per)) }));
     const byArea = plan.reduce((a, f) => a + f.units, 0);
-    const byParking = Math.floor(parkingCapacity / PARK_PER);
+    const byParking = Math.floor(parkingCapacity / cars + 1e-9);
     let units = Math.min(byArea, byParking);
     // Drop units from the top floors when parking is short.
     if (units < byArea) {
@@ -180,7 +184,7 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
     units = plan.reduce((a, f) => a + f.units, 0);
     const gfaUsed = plan.reduce((a, f) => a + f.area, 0);
     const limit: Scenario["limit"] = units < byArea ? "주차" : sum >= maxGfa - 1 ? "용적률" : "건폐율·일조·4개층";
-    return { type, units, floors: plan, parkingNeeded: Math.ceil(units * PARK_PER), parkingCapacity, limit, gfa: Math.round(gfaUsed) };
+    return { type, units, floors: plan, parkingNeeded: Math.ceil(units * cars - 1e-9), parkingCapacity, limit, gfa: Math.round(gfaUsed) };
   });
 
   if (rule.sunlight && !relaxed) {
@@ -209,7 +213,7 @@ export function designSite(input: { zone: string; city: City; landArea: number; 
     assumptions: [
       "1층 필로티 주차 + 주택 4개층 (다세대·연립 기준)",
       rule.sunlight ? `정북 일조사선: 높이 10m 이하 1.5m, ${relaxed ? "10m 초과 17m 이하 5m, 17m 초과" : "10m 초과"}는 높이의 1/2 이격 (${input.city}시 건축조례, 2026-12-31 확인. 대지를 정사각형·정북 인접으로 가정)` : "일조사선 미적용 지역",
-      "세대당 주차 0.8대 (전용 60㎡ 이하), 필로티 1대당 약 18㎡, 대지의 15%는 조경·출입로",
+      `세대당 주차 ${homeParking(input.city, 59)}대 (전용 60㎡ 이하, ${PARKING[input.city].unverified ? "조례를 확인하지 못해 엄격하게 잡음" : `${input.city}시 조례`}), 필로티 1대당 약 18㎡, 대지의 15%는 조경·출입로`,
       "방3·화2 전용 59㎡, 방2·화1 전용 42㎡, 층마다 계단실 15㎡",
       "2026-11-12 시행 건축법 시행령: 다세대 주택 바닥면적 합계 660㎡ → 1,000㎡ (넘으면 연립주택)",
     ],
