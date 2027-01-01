@@ -33,8 +33,8 @@ const BUBBLE_H = 58;
 const AUCTION_MAX_LEVEL = 8;
 const MAX_AUCTIONS = 600;
 const AUCTION_COLOR: Record<AuctionKind, string> = {
-  villa: "border-red-700 bg-red-600",
-  rebuild: "border-violet-800 bg-violet-600",
+  villa: "bg-coral-400",
+  rebuild: "bg-sun-400",
 };
 
 export interface View {
@@ -59,20 +59,20 @@ function markerLabel(b: BuildingMarker, mode: PriceMode) {
 
 /** Fill a marker element: price, optional "/평" unit, and a trade-count badge. */
 function renderMarker(el: HTMLButtonElement, b: BuildingMarker, mode: PriceMode, selected: boolean) {
-  el.className = `relative -translate-y-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold shadow-md transition-colors ${
-    selected ? "border-blue-700 bg-blue-600 text-white" : "border-zinc-300 bg-white text-zinc-900 hover:border-blue-500"
+  el.className = `relative -translate-y-1 whitespace-nowrap rounded-full border-2 border-ink-700 px-2 py-0.5 text-xs font-bold transition-colors ${
+    selected ? "bg-ink-700 text-white" : "bg-white text-ink-900 hover:bg-teal-50"
   }`;
   el.replaceChildren();
   el.append(markerLabel(b, mode));
   if (mode === "ppp") {
     const unit = document.createElement("span");
-    unit.className = `ml-0.5 font-normal ${selected ? "text-blue-100" : "text-zinc-400"}`;
+    unit.className = `ml-0.5 font-normal ${selected ? "text-white" : "text-ink-500"}`;
     unit.textContent = "/평";
     el.append(unit);
   }
   if (b.txCount > 1) {
     const badge = document.createElement("span");
-    badge.className = "absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-orange-500 px-1 text-center text-[10px] leading-4 text-white";
+    badge.className = "absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-teal-400 px-1 text-center text-[10px] font-bold leading-4 text-ink-900";
     badge.textContent = String(b.txCount);
     el.append(badge);
   }
@@ -83,25 +83,25 @@ function renderMarker(el: HTMLButtonElement, b: BuildingMarker, mode: PriceMode,
 }
 
 const TIER_STYLE: Record<Tier, string> = {
-  low: "border-sky-600 bg-sky-500",
-  mid: "border-emerald-700 bg-emerald-600",
-  high: "border-rose-700 bg-rose-500",
+  low: "bg-teal-400",
+  mid: "bg-mint-400",
+  high: "bg-coral-400",
 };
 
 /** Fill a region bubble: name, average 평당가 and trade count. */
 function renderBubble(el: HTMLButtonElement, r: RegionBubble, tier: Tier, selected: boolean) {
-  el.className = `flex -translate-y-1/2 flex-col items-center rounded-2xl border-2 px-3 py-1.5 leading-tight text-white shadow-lg transition-transform hover:scale-105 ${TIER_STYLE[tier]} ${
-    selected ? "scale-110 ring-4 ring-zinc-900/70" : ""
+  el.className = `flex -translate-y-1/2 flex-col items-center rounded-2xl border-2 border-white px-3 py-1.5 leading-tight text-ink-900 transition-transform hover:scale-105 ${TIER_STYLE[tier]} ${
+    selected ? "scale-110 ring-4 ring-ink-700" : ""
   }`;
   el.replaceChildren();
   const name = document.createElement("span");
-  name.className = "text-[11px] font-medium opacity-90";
+  name.className = "text-[11px] font-bold";
   name.textContent = r.name;
   const price = document.createElement("span");
   price.className = "text-sm font-bold";
   price.textContent = r.avgPricePerPyeong != null ? `${formatPpp(r.avgPricePerPyeong)}/평` : "-";
   const count = document.createElement("span");
-  count.className = "text-[10px] opacity-80";
+  count.className = "text-[10px]";
   count.textContent = `${r.count.toLocaleString("ko-KR")}건`;
   el.append(name, price, count);
   el.setAttribute(
@@ -115,13 +115,13 @@ function renderAuction(el: HTMLButtonElement, a: AuctionItem, labeled: boolean, 
   const color = AUCTION_COLOR[a.kind];
   el.replaceChildren();
   if (labeled) {
-    el.className = `-translate-y-1 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold text-white shadow-md ${color} ${
-      selected ? "scale-110 ring-2 ring-zinc-900" : ""
+    el.className = `-translate-y-1 whitespace-nowrap rounded-md border-2 border-ink-700 px-1.5 py-0.5 text-[11px] font-bold text-ink-900 ${color} ${
+      selected ? "scale-110 ring-2 ring-ink-900" : ""
     }`;
     el.textContent = `경매 ${a.minPrice != null ? formatPrice(a.minPrice) : a.usage}`;
   } else {
-    el.className = `block h-3 w-3 rounded-full border-2 border-white shadow ${color.split(" ")[1]} ${
-      selected ? "scale-150 ring-2 ring-zinc-900" : ""
+    el.className = `block h-3 w-3 rounded-full border-2 border-ink-700 ${color} ${
+      selected ? "scale-150 ring-2 ring-ink-900" : ""
     }`;
   }
   el.setAttribute("aria-label", `경매 ${a.caseNo} ${a.usage} 최저가 ${a.minPrice != null ? formatPrice(a.minPrice) : "-"}`);
@@ -492,13 +492,13 @@ export default function MapView({
       <div ref={containerRef} className="h-full w-full" />
 
       <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-wrap items-center gap-2">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-white/95 py-1.5 pl-4 pr-1.5 shadow-md">
-          <span className="text-xs font-medium text-zinc-500">실거래가</span>
+        <div className="pointer-events-auto flex items-center gap-3 map-chip py-1 pl-4 pr-1">
+          <span className="text-xs font-medium text-ink-500">실거래가</span>
           <PriceToggle mode={mode} onChange={setMode} disabled={!showMarkers} />
         </div>
         {auctionCount > 0 && (
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md">
-            <span className="mr-1 font-medium text-zinc-500">경매</span>
+          <div className="pointer-events-auto flex items-center gap-1 map-chip py-1 pl-3 pr-1 text-xs">
+            <span className="mr-1 font-medium text-ink-500">경매</span>
             {AUCTION_KINDS.map((k) => (
               <button
                 key={k}
@@ -506,31 +506,31 @@ export default function MapView({
                 aria-pressed={auctionLayers[k]}
                 onClick={() => setAuctionLayers((l) => ({ ...l, [k]: !l[k] }))}
                 className={`flex items-center gap-1 rounded-full px-2 py-1 font-medium ${
-                  auctionLayers[k] ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-100"
+                  auctionLayers[k] ? "bg-ink-700 text-white" : "text-ink-500 hover:bg-ink-100"
                 }`}
               >
-                <i className={`h-2.5 w-2.5 rounded-full ${AUCTION_COLOR[k].split(" ")[1]}`} />
+                <i className={`h-2.5 w-2.5 rounded-full border border-white ${AUCTION_COLOR[k]}`} />
                 {k === "villa" ? "빌라" : "신축부지"}
               </button>
             ))}
           </div>
         )}
         {(redev.data?.zones.length ?? 0) > 0 && (
-          <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/95 py-1 pl-3 pr-1 text-xs shadow-md">
-            <span className="mr-1 font-medium text-zinc-500">정비구역</span>
+          <div className="pointer-events-auto flex items-center gap-1 map-chip py-1 pl-3 pr-1 text-xs">
+            <span className="mr-1 font-medium text-ink-500">정비구역</span>
             {REDEV_CATEGORIES.map((c) => (
               <button
                 key={c}
                 type="button"
                 aria-pressed={redevLayers[c]}
                 onClick={() => setRedevLayers((l) => ({ ...l, [c]: !l[c] }))}
-                className={`rounded-full px-2 py-1 font-medium ${redevLayers[c] ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-100"}`}
+                className={`rounded-full px-2 py-1 font-medium ${redevLayers[c] ? "bg-ink-700 text-white" : "text-ink-500 hover:bg-ink-100"}`}
               >
                 {REDEV_CATEGORY_LABEL[c]}
               </button>
             ))}
             {view && view.level <= REDEV_MAX_LEVEL && REDEV_CATEGORIES.some((c) => redevLayers[c]) && (
-              <span className="hidden items-center gap-2 px-2 text-zinc-600 md:flex">
+              <span className="hidden items-center gap-2 px-2 text-ink-600 md:flex">
                 {REDEV_PHASES.map((p) => (
                   <span key={p.label} className="flex items-center gap-1">
                     <i className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />
@@ -542,28 +542,28 @@ export default function MapView({
           </div>
         )}
         {regionLevel && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs text-zinc-600 shadow">
-            <span className="font-medium text-zinc-800" title="색은 화면에 보이는 지역들의 거래량 가중 평균 대비 ±10% 기준">
+          <div className="pointer-events-auto flex items-center gap-2 map-chip px-3 py-1.5 text-xs text-ink-600">
+            <span className="font-medium text-ink-800" title="색은 화면에 보이는 지역들의 거래량 가중 평균 대비 ±10% 기준">
               {REGION_LABEL[regionLevel]}별 최근 1년 평균 평당가
             </span>
-            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-sky-500" />낮음</span>
-            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-emerald-600" />보통</span>
-            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />높음</span>
+            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-teal-400" />낮음</span>
+            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-mint-400" />보통</span>
+            <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-full bg-coral-400" />높음</span>
           </div>
         )}
         {((loading && showMarkers) || (regionLevel && regionsQuery.isPending)) && (
-          <span className="rounded-full bg-white/95 px-3 py-1.5 text-xs text-zinc-500 shadow">불러오는 중…</span>
+          <span className="map-chip px-3 py-1.5 text-xs text-ink-500">불러오는 중…</span>
         )}
       </div>
 
       {hint && !selected && !selectedRegion && !selectedAuction && !selectedZone && (
-        <p className="absolute bottom-8 left-1/2 z-10 -translate-x-1/2 rounded-full bg-zinc-900/85 px-4 py-2 text-sm text-white shadow-lg">
+        <p className="absolute bottom-8 left-1/2 z-10 w-max max-w-[92%] -translate-x-1/2 break-keep rounded-full text-center bg-ink-800 px-4 py-2 text-sm text-white">
           {hint}
         </p>
       )}
 
       {sdkError && (
-        <div className="absolute inset-x-4 top-16 z-20 rounded-md bg-red-50 p-3 text-sm text-red-700 shadow">{sdkError}</div>
+        <div className="absolute inset-x-4 top-16 z-20 card p-3 text-sm text-coral-700">{sdkError}</div>
       )}
 
       {selectedZone && redev.data && (

@@ -1,7 +1,99 @@
 @import "tailwindcss";
 
-body {
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic",
-    sans-serif;
+/*
+ * Flat dashboard theme (owner's template, 2027-01-01): navy rail, solid coral / mint / teal / sun cards,
+ * white cards with a navy outline, no shadows. On the four solid colors use text-ink-900: white is
+ * unreadable there (contrast 1.5-2.5). Colored text on white uses the 600-800 steps.
+ */
+@theme {
+  --font-sans: var(--font-lato), -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard",
+    "Malgun Gothic", sans-serif;
+
+  --color-ink-50: #f5f8f9;
+  --color-ink-100: #e8eff2;
+  --color-ink-200: #d3dfe5;
+  --color-ink-300: #a9c0cb;
+  --color-ink-400: #64818f;
+  --color-ink-500: #4d7080;
+  --color-ink-600: #3d6376;
+  --color-ink-700: #306078;
+  --color-ink-800: #264f63;
+  --color-ink-900: #173a4a;
+
+  --color-coral-50: #fff0ed;
+  --color-coral-200: #ffc9bf;
+  --color-coral-400: #ff8672;
+  --color-coral-600: #c4432e;
+  --color-coral-700: #a63623;
+
+  --color-mint-50: #e3faf4;
+  --color-mint-200: #9fecd9;
+  --color-mint-400: #00cfa6;
+  --color-mint-700: #00755c;
+
+  --color-teal-50: #e2f6f8;
+  --color-teal-400: #00b4be;
+  --color-teal-600: #007f8a;
+  --color-teal-700: #006d77;
+
+  --color-sun-50: #fff6e3;
+  --color-sun-200: #fee0a8;
+  --color-sun-400: #ffcf7d;
+  --color-sun-700: #8a5a00;
+  --color-sun-800: #734a00;
+  --color-sun-900: #5c3b00;
+}
+
+@layer base {
+  body {
+    background: var(--color-ink-50);
+    color: var(--color-ink-900);
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-teal-600);
+    outline-offset: 2px;
+  }
+  input[type="checkbox"] {
+    accent-color: var(--color-ink-700);
+  }
+}
+
+@layer components {
+  /* White card with a navy outline. */
+  .card {
+    border: 2px solid var(--color-ink-700);
+    border-radius: 1.25rem;
+    background: white;
+  }
+  /* Map detail: bottom sheet on phones, right-hand card from md up. Width comes from the caller. */
+  .panel {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 20;
+    display: flex;
+    max-height: 70dvh;
+    flex-direction: column;
+    overflow: hidden;
+    border: 2px solid var(--color-ink-700);
+    border-bottom-width: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: white;
+    @variant md {
+      inset: 0.75rem 0.75rem 0.75rem auto;
+      max-height: none;
+      border-bottom-width: 2px;
+      border-radius: 1.25rem;
+    }
+  }
+  /* Floating group of controls on the map. */
+  .map-chip {
+    border: 2px solid var(--color-ink-700);
+    border-radius: 9999px;
+    background: white;
+  }
 }

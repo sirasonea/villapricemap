@@ -17,16 +17,16 @@ import SiteDesign from "./SiteDesign";
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-2">
-      <dt className="shrink-0 text-sm text-zinc-500">{label}</dt>
-      <dd className="text-right text-sm font-medium tabular-nums text-zinc-900">{children}</dd>
+      <dt className="shrink-0 text-sm text-ink-500">{label}</dt>
+      <dd className="text-right text-sm font-medium tabular-nums text-ink-900">{children}</dd>
     </div>
   );
 }
 
 const RISK_STYLE: Record<RiskLevel, string> = {
-  safe: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  caution: "bg-amber-50 text-amber-800 border-amber-200",
-  danger: "bg-red-50 text-red-700 border-red-200",
+  safe: "bg-mint-50 text-mint-700 border-mint-200",
+  caution: "bg-sun-50 text-sun-800 border-sun-200",
+  danger: "bg-coral-50 text-coral-700 border-coral-200",
 };
 
 export function RiskBadge({ level }: { level: RiskLevel }) {
@@ -35,10 +35,10 @@ export function RiskBadge({ level }: { level: RiskLevel }) {
 
 function Section({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
   return (
-    <details open={open} className="group border-t border-zinc-100">
-      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-zinc-900">
+    <details open={open} className="group border-t border-ink-100">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-sm font-semibold text-ink-900">
         {title}
-        <span className="text-zinc-400 transition-transform group-open:rotate-180">⌄</span>
+        <span className="text-ink-400 transition-transform group-open:rotate-180">⌄</span>
       </summary>
       <div className="px-4 pb-4">{children}</div>
     </details>
@@ -59,26 +59,26 @@ function DetailSections({ productId }: { productId: string }) {
       return res.json();
     },
   });
-  if (isPending) return <p className="border-t border-zinc-100 px-4 py-3 text-sm text-zinc-500">권리분석 불러오는 중…</p>;
-  if (error) return <p className="border-t border-zinc-100 px-4 py-3 text-sm text-red-600">{(error as Error).message}</p>;
-  if (!data) return <p className="border-t border-zinc-100 px-4 py-3 text-sm text-zinc-500">이 물건은 아직 등기부·임차인 정보를 수집하지 않았습니다.</p>;
+  if (isPending) return <p className="border-t border-ink-100 px-4 py-3 text-sm text-ink-500">권리분석 불러오는 중…</p>;
+  if (error) return <p className="border-t border-ink-100 px-4 py-3 text-sm text-coral-600">{(error as Error).message}</p>;
+  if (!data) return <p className="border-t border-ink-100 px-4 py-3 text-sm text-ink-500">이 물건은 아직 등기부·임차인 정보를 수집하지 않았습니다.</p>;
   const a = data.analysis;
   return (
     <>
       <Section title="권리분석" open>
         <div className="mb-2 flex items-center gap-2">
           <RiskBadge level={a.level} />
-          {a.assumeDeposit > 0 && <span className="text-xs text-red-700">인수 예상 보증금 {fmtMan(a.assumeDeposit)}</span>}
+          {a.assumeDeposit > 0 && <span className="text-xs text-coral-700">인수 예상 보증금 {fmtMan(a.assumeDeposit)}</span>}
         </div>
-        <ul className="list-disc space-y-1 pl-4 text-sm text-zinc-700">
+        <ul className="list-disc space-y-1 pl-4 text-sm text-ink-700">
           {a.summary.map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ul>
         {a.assumedRights.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs font-semibold text-red-700">인수되는 등기상 권리</p>
-            <ul className="mt-1 space-y-0.5 text-xs text-zinc-700">
+            <p className="text-xs font-semibold text-coral-700">인수되는 등기상 권리</p>
+            <ul className="mt-1 space-y-0.5 text-xs text-ink-700">
               {a.assumedRights.map((r) => (
                 <li key={r}>• {r}</li>
               ))}
@@ -87,62 +87,62 @@ function DetailSections({ productId }: { productId: string }) {
         )}
         {a.tenantRisks.length > 0 && (
           <div className="mt-3">
-            <p className="text-xs font-semibold text-amber-800">대항력 있는 임차인</p>
-            <ul className="mt-1 space-y-0.5 text-xs text-zinc-700">
+            <p className="text-xs font-semibold text-sun-800">대항력 있는 임차인</p>
+            <ul className="mt-1 space-y-0.5 text-xs text-ink-700">
               {a.tenantRisks.map((r) => (
                 <li key={r}>• {r}</li>
               ))}
             </ul>
           </div>
         )}
-        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-zinc-600">
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-ink-600">
           <dt>말소기준권리</dt>
-          <dd className="text-right text-zinc-900">{data.malsoDate ?? "-"}</dd>
+          <dd className="text-right text-ink-900">{data.malsoDate ?? "-"}</dd>
           <dt>배당요구종기일</dt>
-          <dd className="text-right text-zinc-900">{data.baedangEnd ?? "-"}</dd>
+          <dd className="text-right text-ink-900">{data.baedangEnd ?? "-"}</dd>
           {Object.entries(data.caseInfo).map(([k, v]) => (
             <div key={k} className="contents">
               <dt>{k}</dt>
-              <dd className="text-right text-zinc-900">{v}</dd>
+              <dd className="text-right text-ink-900">{v}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-[11px] leading-snug text-zinc-400">
+        <p className="mt-3 text-[11px] leading-snug text-ink-400">
           옥션원 자료를 규칙에 따라 자동 분석한 참고용 결과이며 법률 자문이 아닙니다. 입찰 전 법원의 매각물건명세서·현황조사서·감정평가서와 등기부를 직접 확인하세요.
         </p>
       </Section>
 
       <Section title={`임차인현황 (${data.tenants.length}명)`}>
         {data.tenants.length === 0 ? (
-          <p className="text-sm text-zinc-500">등록된 임차인이 없습니다.</p>
+          <p className="text-sm text-ink-500">등록된 임차인이 없습니다.</p>
         ) : (
           <ul className="space-y-2">
             {data.tenants.map((t, i) => (
-              <li key={i} className="rounded-lg border border-zinc-100 p-2 text-xs">
+              <li key={i} className="rounded-lg border border-ink-100 p-2 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-semibold text-zinc-900">
-                    {t.name} <span className="font-normal text-zinc-500">{t.part}</span>
+                  <span className="font-semibold text-ink-900">
+                    {t.name} <span className="font-normal text-ink-500">{t.part}</span>
                   </span>
-                  <span className={t.opposable === "있음" ? "font-semibold text-red-600" : "text-zinc-500"}>
+                  <span className={t.opposable === "있음" ? "font-semibold text-coral-600" : "text-ink-500"}>
                     대항력 {t.opposable || "-"}
                   </span>
                 </div>
-                <div className="mt-1 grid grid-cols-3 gap-1 text-zinc-600 tabular-nums">
+                <div className="mt-1 grid grid-cols-3 gap-1 text-ink-600 tabular-nums">
                   <span>전입 {t.moveIn ?? "미상"}</span>
                   <span>확정 {t.fixedDate ?? "미상"}</span>
                   <span>배당요구 {t.claimDate ?? "없음"}</span>
                 </div>
-                <div className="mt-1 text-zinc-800">
+                <div className="mt-1 text-ink-800">
                   보증금 {fmtMan(t.deposit)}
                   {t.rent != null && ` / 월 ${fmtMan(t.rent)}`}
-                  {t.expected && <span className="ml-1 text-zinc-500">· {t.expected.replace(/\n/g, " ")}</span>}
+                  {t.expected && <span className="ml-1 text-ink-500">· {t.expected.replace(/\n/g, " ")}</span>}
                 </div>
-                {t.etc && <p className="mt-1 whitespace-pre-line text-zinc-500">{t.etc}</p>}
+                {t.etc && <p className="mt-1 whitespace-pre-line text-ink-500">{t.etc}</p>}
               </li>
             ))}
           </ul>
         )}
-        {data.tenantNote && <p className="mt-2 whitespace-pre-line text-xs text-zinc-500">{data.tenantNote}</p>}
+        {data.tenantNote && <p className="mt-2 whitespace-pre-line text-xs text-ink-500">{data.tenantNote}</p>}
       </Section>
 
       {data.registries.map((r) => (
@@ -150,17 +150,17 @@ function DetailSections({ productId }: { productId: string }) {
           <ol className="space-y-1.5 text-xs">
             {r.entries.map((e) => (
               <li key={e.no + e.date + e.type} className="flex gap-2">
-                <span className="w-20 shrink-0 tabular-nums text-zinc-500">{e.date}</span>
+                <span className="w-20 shrink-0 tabular-nums text-ink-500">{e.date}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="font-medium text-zinc-900">{e.type}</span>
-                  {e.holder && <span className="text-zinc-600"> · {e.holder}</span>}
-                  {e.amount && <span className="text-zinc-600"> · {e.amount}</span>}
-                  {e.note && <span className="block whitespace-pre-line text-zinc-400">{e.note}</span>}
+                  <span className="font-medium text-ink-900">{e.type}</span>
+                  {e.holder && <span className="text-ink-600"> · {e.holder}</span>}
+                  {e.amount && <span className="text-ink-600"> · {e.amount}</span>}
+                  {e.note && <span className="block whitespace-pre-line text-ink-400">{e.note}</span>}
                 </span>
                 <span className="shrink-0">
-                  {e.isMalso && <span className="mr-1 rounded bg-zinc-900 px-1 text-[10px] text-white">말소기준</span>}
+                  {e.isMalso && <span className="mr-1 rounded bg-ink-700 px-1 text-[10px] text-white">말소기준</span>}
                   {e.status !== "-" && (
-                    <span className={`rounded px-1 text-[10px] ${e.status === "인수" ? "bg-red-600 text-white" : "bg-zinc-100 text-zinc-500"}`}>
+                    <span className={`rounded px-1 text-[10px] ${e.status === "인수" ? "bg-coral-600 text-white" : "bg-ink-100 text-ink-500"}`}>
                       {e.status}
                     </span>
                   )}
@@ -173,12 +173,12 @@ function DetailSections({ productId }: { productId: string }) {
 
       {data.caution && (
         <Section title="매각물건명세서 주의사항" open={a.level !== "safe"}>
-          <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-700">{data.caution}</p>
+          <p className="whitespace-pre-line text-xs leading-relaxed text-ink-700">{data.caution}</p>
         </Section>
       )}
       {data.notes && (
         <Section title="참고사항 (감정평가·현황조사·건축물대장)">
-          <p className="whitespace-pre-line text-xs leading-relaxed text-zinc-700">{data.notes}</p>
+          <p className="whitespace-pre-line text-xs leading-relaxed text-ink-700">{data.notes}</p>
         </Section>
       )}
     </>
@@ -199,22 +199,22 @@ export default function AuctionPanel({ item, onClose, onDevelop }: { item: Aucti
   return (
     <aside
       aria-label="경매 물건 상세"
-      className="absolute inset-x-0 bottom-0 z-20 flex max-h-[70dvh] flex-col rounded-t-2xl bg-white shadow-2xl md:inset-x-auto md:right-3 md:top-3 md:bottom-3 md:max-h-none md:w-[30rem] md:rounded-2xl"
+      className="panel md:w-[30rem]"
     >
-      <header className="flex items-start justify-between gap-3 border-b border-zinc-100 p-4">
+      <header className={`flex items-start justify-between gap-3 p-4 ${item.kind === "villa" ? "bg-coral-400" : "bg-sun-400"}`}>
         <div className="min-w-0">
-          <p className="text-xs font-medium text-red-600">
+          <p className="text-xs font-bold">
             경매 · {AUCTION_KIND_LABEL[item.kind]}
           </p>
-          <h2 className="truncate text-lg font-semibold text-zinc-900">
+          <h2 className="truncate text-lg font-bold text-ink-900">
             {item.caseNo}
-            {item.itemNo && item.itemNo !== "1" && <span className="text-zinc-500"> [{item.itemNo}]</span>}
+            {item.itemNo && item.itemNo !== "1" && <span> [{item.itemNo}]</span>}
           </h2>
-          <p className="text-sm text-zinc-500">{item.address}</p>
-          <div className="mt-2 flex flex-wrap gap-1.5 text-xs text-zinc-600">
-            <span className="rounded bg-zinc-100 px-1.5 py-0.5">{item.usage}</span>
-            <span className="rounded bg-zinc-100 px-1.5 py-0.5">{item.court}</span>
-            <span className="rounded bg-red-50 px-1.5 py-0.5 text-red-600">{item.status}</span>
+          <p className="text-sm">{item.address}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5 text-xs">
+            <span className="rounded-md bg-white px-1.5 py-0.5">{item.usage}</span>
+            <span className="rounded-md bg-white px-1.5 py-0.5">{item.court}</span>
+            <span className="rounded-md bg-white px-1.5 py-0.5 font-bold text-coral-600">{item.status}</span>
             {item.risk && <RiskBadge level={item.risk} />}
           </div>
         </div>
@@ -222,17 +222,17 @@ export default function AuctionPanel({ item, onClose, onDevelop }: { item: Aucti
           type="button"
           onClick={onClose}
           aria-label="닫기"
-          className="-m-1 rounded-full p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+          className="-m-1 rounded-full p-2 text-ink-900 hover:bg-white/50"
         >
           ✕
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-      <dl className="divide-y divide-zinc-100 px-4">
+      <dl className="divide-y divide-ink-100 px-4">
         <Row label="감정가">{item.appraisal != null ? formatPrice(item.appraisal) : "-"}</Row>
         <Row label="최저가">
           {item.minPrice != null ? formatPrice(item.minPrice) : "-"}
-          {rate != null && <span className="ml-1 text-red-600">({rate}%)</span>}
+          {rate != null && <span className="ml-1 text-coral-600">({rate}%)</span>}
         </Row>
         <Row label="유찰">{item.failCount}회</Row>
         <Row label="매각기일">{item.saleDate ? formatDate(item.saleDate) : "-"}</Row>
@@ -247,12 +247,12 @@ export default function AuctionPanel({ item, onClose, onDevelop }: { item: Aucti
       )}
       <DetailSections productId={item.productId} />
       </div>
-      <div className="border-t border-zinc-100 p-4">
+      <div className="border-t-2 border-ink-700 p-4">
         {item.kind === "rebuild" && (
           <button
             type="button"
             onClick={() => onDevelop(item)}
-            className="mb-2 block w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-indigo-500"
+            className="mb-2 block w-full rounded-full bg-mint-400 px-4 py-2.5 text-center text-sm font-bold text-ink-900 hover:brightness-95"
           >
             개발가설계: 용도 비교와 수지 보기
           </button>
@@ -261,11 +261,11 @@ export default function AuctionPanel({ item, onClose, onDevelop }: { item: Aucti
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="block rounded-lg bg-zinc-900 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-zinc-700"
+          className="block rounded-full bg-ink-700 px-4 py-2.5 text-center text-sm font-bold text-white hover:bg-ink-800"
         >
           옥션원에서 자세히 보기 ↗
         </a>
-        <p className="mt-2 text-[11px] text-zinc-400">출처: 옥션원(auction1.co.kr) · 수집 시점 기준이며 실제 진행은 법원 공고를 확인하세요</p>
+        <p className="mt-2 text-[11px] text-ink-400">출처: 옥션원(auction1.co.kr) · 수집 시점 기준이며 실제 진행은 법원 공고를 확인하세요</p>
       </div>
     </aside>
   );

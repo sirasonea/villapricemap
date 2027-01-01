@@ -26,7 +26,7 @@ async function Gate({ searchParams }: { searchParams: PageProps<"/">["searchPara
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="h-dvh w-full overflow-y-auto">
-      <Suspense fallback={<p className="p-6 text-sm text-zinc-500">불러오는 중…</p>}>
+      <Suspense fallback={<p className="p-6 text-sm text-ink-500">불러오는 중…</p>}>
         <Gate searchParams={searchParams} />
       </Suspense>
     </main>

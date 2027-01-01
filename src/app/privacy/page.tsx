@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mt-8">
-      <h2 className="text-base font-bold text-zinc-900">{title}</h2>
+      <h2 className="text-base font-bold text-ink-900">{title}</h2>
       <div className="mt-2 space-y-2">{children}</div>
     </section>
   );
@@ -27,10 +27,10 @@ const List = ({ items }: { items: React.ReactNode[] }) => (
 
 export default function PrivacyPage() {
   return (
-    <main className="min-h-dvh bg-white">
-      <article className="mx-auto max-w-2xl px-5 py-10 text-sm leading-6 text-zinc-700">
-        <Link href="/" prefetch={false} className="text-zinc-500 underline">빌라 실거래가 지도</Link>
-        <h1 className="mt-3 text-2xl font-bold text-zinc-900">개인정보처리방침</h1>
+    <main className="min-h-dvh bg-ink-50 px-3 py-6">
+      <article className="card mx-auto max-w-2xl px-5 py-8 sm:px-8 text-sm leading-6 text-ink-700">
+        <Link href="/" prefetch={false} className="text-ink-500 underline">빌라 실거래가 지도</Link>
+        <h1 className="mt-3 text-2xl font-bold text-ink-900">개인정보처리방침</h1>
         <p className="mt-3">
           빌라 실거래가 지도(이하 &ldquo;서비스&rdquo;)는 회원 관리에 필요한 최소한의 개인정보만 처리하며,
           개인정보 보호법을 지킵니다.

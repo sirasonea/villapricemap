@@ -144,13 +144,13 @@ export function useRedevLayer({
       o.el.replaceChildren();
       if (dot) {
         const i = document.createElement("i");
-        i.className = `block h-3 w-3 shrink-0 rotate-45 border-2 border-white shadow ${sel && !text ? "scale-150" : ""}`;
+        i.className = `block h-3 w-3 shrink-0 rotate-45 border-2 border-white ${sel && !text ? "scale-150" : ""}`;
         i.style.background = color;
         o.el.append(i);
       }
       if (text) o.el.append(text);
       o.el.className = text
-        ? `flex items-center gap-1.5 whitespace-nowrap rounded border bg-white/90 px-1.5 text-[11px] font-semibold leading-[18px] shadow-sm ${sel ? "ring-2 ring-zinc-900" : ""}`
+        ? `flex items-center gap-1.5 whitespace-nowrap rounded border-2 bg-white px-1.5 text-[11px] font-semibold leading-[18px] ${sel ? "ring-2 ring-ink-900" : ""}`
         : "block p-1";
       o.el.style.color = color;
       o.el.style.borderColor = text ? color : "transparent";

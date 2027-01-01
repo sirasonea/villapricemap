@@ -32,10 +32,10 @@ export const REDEV_STAGE_LABEL: Record<RedevStage, string> = {
 
 /** Map colors by phase, not by single stage, so the legend stays readable. */
 export const REDEV_PHASES = [
-  { label: "초기 (조합 전)", color: "#d97706", stages: ["plan", "zone", "committee"] },
-  { label: "조합·사업시행", color: "#16a34a", stages: ["union", "permit"] },
-  { label: "관리처분·이주", color: "#2563eb", stages: ["dispose", "move"] },
-  { label: "착공·준공", color: "#c026d3", stages: ["build", "done"] },
+  { label: "초기 (조합 전)", color: "#a26600", stages: ["plan", "zone", "committee"] },
+  { label: "조합·사업시행", color: "#00806a", stages: ["union", "permit"] },
+  { label: "관리처분·이주", color: "#3a6ea5", stages: ["dispose", "move"] },
+  { label: "착공·준공", color: "#b0457a", stages: ["build", "done"] },
 ] as const satisfies readonly { label: string; color: string; stages: readonly RedevStage[] }[];
 export const redevColor = (s: RedevStage) => REDEV_PHASES.find((p) => (p.stages as readonly RedevStage[]).includes(s))!.color;
 

@@ -45,11 +45,11 @@ async function fetchTrend(code: string): Promise<RegionTrend> {
   return res.json();
 }
 
-function Stat({ label, value, sub }: { label: string; value: string; sub?: React.ReactNode }) {
+function Stat({ label, value, sub, color }: { label: string; value: string; sub?: string; color: string }) {
   return (
-    <div className="rounded-xl bg-zinc-50 px-3 py-2">
-      <div className="text-[11px] text-zinc-500">{label}</div>
-      <div className="text-base font-semibold tabular-nums text-zinc-900">{value}</div>
+    <div className={`rounded-2xl px-3 py-2 text-ink-900 ${color}`}>
+      <div className="text-[11px] font-bold">{label}</div>
+      <div className="text-lg font-black tabular-nums">{value}</div>
       {sub && <div className="text-[11px] tabular-nums">{sub}</div>}
     </div>
   );
@@ -98,12 +98,12 @@ export default function RegionPanel({
   return (
     <aside
       aria-label="지역 거래 추이"
-      className="absolute inset-x-0 bottom-0 z-20 flex max-h-[70dvh] flex-col rounded-t-2xl bg-white shadow-2xl md:inset-x-auto md:right-3 md:top-3 md:bottom-3 md:max-h-none md:w-[26rem] md:rounded-2xl"
+      className="panel md:w-[26rem]"
     >
-      <header className="flex items-start justify-between gap-3 border-b border-zinc-100 p-4">
+      <header className="flex items-start justify-between gap-3 bg-mint-400 p-4">
         <div className="min-w-0">
-          <div className="text-xs text-zinc-500">{region ? `${REGION_LABEL[region.level]} 단위 거래 추이` : " "}</div>
-          <h2 className="truncate text-lg font-semibold text-zinc-900">
+          <div className="text-xs">{region ? `${REGION_LABEL[region.level]} 단위 거래 추이` : " "}</div>
+          <h2 className="truncate text-lg font-bold text-ink-900">
             {region?.name ?? (isPending ? "불러오는 중…" : "지역 정보")}
           </h2>
         </div>
@@ -112,7 +112,7 @@ export default function RegionPanel({
             <button
               type="button"
               onClick={onZoomIn}
-              className="rounded-full border border-zinc-200 px-3 py-1 text-xs text-zinc-600 hover:bg-zinc-50"
+              className="rounded-full bg-white px-3 py-1 text-xs font-bold text-ink-900 hover:bg-ink-50"
             >
               확대해서 보기
             </button>
@@ -121,7 +121,7 @@ export default function RegionPanel({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="rounded-full p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+            className="rounded-full p-2 text-ink-900 hover:bg-white/50"
           >
             ✕
           </button>
@@ -129,9 +129,9 @@ export default function RegionPanel({
       </header>
 
       <div className="flex-1 overflow-y-auto p-4">
-        {error && <p className="text-sm text-red-600">{(error as Error).message}</p>}
+        {error && <p className="text-sm text-coral-600">{(error as Error).message}</p>}
 
-        <div role="group" aria-label="기간" className="mb-3 inline-flex rounded-full bg-zinc-100 p-0.5 text-sm">
+        <div role="group" aria-label="기간" className="mb-3 inline-flex rounded-full bg-ink-100 p-0.5 text-sm">
           {PERIODS.map((p) => (
             <button
               key={p.months}
@@ -139,7 +139,7 @@ export default function RegionPanel({
               aria-pressed={period === p.months}
               onClick={() => setPeriod(p.months)}
               className={`rounded-full px-3 py-1 font-medium ${
-                period === p.months ? "bg-white text-zinc-900 shadow-sm" : "text-zinc-500 hover:text-zinc-800"
+                period === p.months ? "bg-ink-700 text-white" : "text-ink-600 hover:text-ink-900"
               }`}
             >
               {p.label}
@@ -149,46 +149,47 @@ export default function RegionPanel({
 
         {view && (
           <>
-            <p className="mb-2 text-xs text-zinc-500">
+            <p className="mb-2 text-xs text-ink-500">
               {view.from && view.to && `${ymLong(view.from)} ~ ${ymLong(view.to)}`}
               {view.months.length < period && " (데이터가 있는 기간만)"}
             </p>
             <div className="mb-5 grid grid-cols-3 gap-2">
-              <Stat label="거래 건수" value={`${view.count.toLocaleString("ko-KR")}건`} />
-              <Stat label="평균 평당가" value={view.avg != null ? `${formatPpp(view.avg)}` : "-"} />
+              <Stat color="bg-coral-400" label="거래 건수" value={`${view.count.toLocaleString("ko-KR")}건`} />
+              <Stat color="bg-teal-400" label="평균 평당가" value={view.avg != null ? `${formatPpp(view.avg)}` : "-"} />
               <Stat
+                color="bg-sun-400"
                 label="전년 대비"
                 value={view.yoy != null ? `${view.yoy > 0 ? "+" : ""}${view.yoy.toFixed(1)}%` : "-"}
-                sub={<span className="text-zinc-400">최근 12개월 평균</span>}
+                sub="최근 12개월 평균"
               />
             </div>
 
-            <h3 className="mb-1 text-sm font-semibold text-zinc-800">거래량 추이</h3>
+            <h3 className="mb-1 text-sm font-semibold text-ink-800">거래량 추이</h3>
             <div className="mb-5 h-40">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={view.chart} margin={{ top: 4, right: 4, bottom: 0, left: -20 }}>
-                  <CartesianGrid vertical={false} stroke="#f4f4f5" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#71717a" }} tickLine={false} minTickGap={16} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#71717a" }} tickLine={false} axisLine={false} />
+                  <CartesianGrid vertical={false} stroke="#e8eff2" />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#4d7080" }} tickLine={false} minTickGap={16} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10, fill: "#4d7080" }} tickLine={false} axisLine={false} />
                   <Tooltip
-                    cursor={{ fill: "#f4f4f5" }}
+                    cursor={{ fill: "#e8eff2" }}
                     formatter={(v) => [`${Number(v).toLocaleString("ko-KR")}건`, "거래"]}
                     labelFormatter={(_, p) => (p?.[0] ? ymLong((p[0].payload as Month).ym) : "")}
                   />
-                  <Bar dataKey="count" fill="#3b82f6" radius={[2, 2, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="count" fill="#00cfa6" radius={[2, 2, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
 
-            <h3 className="mb-1 text-sm font-semibold text-zinc-800">평균 평당가 추이 (만원/평)</h3>
+            <h3 className="mb-1 text-sm font-semibold text-ink-800">평균 평당가 추이 (만원/평)</h3>
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={view.chart} margin={{ top: 4, right: 8, bottom: 0, left: -8 }}>
-                  <CartesianGrid vertical={false} stroke="#f4f4f5" />
-                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#71717a" }} tickLine={false} minTickGap={16} />
+                  <CartesianGrid vertical={false} stroke="#e8eff2" />
+                  <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#4d7080" }} tickLine={false} minTickGap={16} />
                   <YAxis
                     domain={["auto", "auto"]}
-                    tick={{ fontSize: 10, fill: "#71717a" }}
+                    tick={{ fontSize: 10, fill: "#4d7080" }}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(v: number) => v.toLocaleString("ko-KR")}
@@ -204,7 +205,7 @@ export default function RegionPanel({
                   <Line
                     type="monotone"
                     dataKey="avgPricePerPyeong"
-                    stroke="#e11d48"
+                    stroke="#ff8672"
                     strokeWidth={2}
                     connectNulls
                     isAnimationActive={false}
@@ -223,9 +224,8 @@ export default function RegionPanel({
                           cx={cx}
                           cy={cy}
                           r={weak ? 2.5 : 3}
-                          fill={weak ? "#fff" : "#e11d48"}
-                          stroke="#e11d48"
-                          strokeOpacity={weak ? 0.35 : 1}
+                          fill={weak ? "#fff" : "#ff8672"}
+                          stroke="#ff8672"
                         />
                       );
                     }}
@@ -233,13 +233,13 @@ export default function RegionPanel({
                 </LineChart>
               </ResponsiveContainer>
             </div>
-            <p className="mt-2 text-[11px] text-zinc-400">
+            <p className="mt-2 text-[11px] text-ink-400">
               빈 점은 거래 {LOW_CONFIDENCE}건 미만인 달로 신뢰도가 낮습니다. 평균은 ±3σ 이상치를 제외한 값입니다.
             </p>
           </>
         )}
       </div>
-      <p className="border-t border-zinc-100 px-4 py-2 text-[11px] text-zinc-400">
+      <p className="border-t border-ink-100 px-4 py-2 text-[11px] text-ink-400">
         출처: 국토교통부 실거래가 공개시스템 · 해제된 거래 제외 · 평당가는 전용면적 기준
       </p>
     </aside>
